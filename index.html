@@ -80,6 +80,7 @@
   .foot span + span:not(:empty)::before, .foot #foot + button::before { content: '::'; margin: 0 8px; color: var(--line); font-weight: 400; }
   .where { display: flex; max-width: 100%; white-space: nowrap; } .where .branch { overflow: hidden; text-overflow: ellipsis; }
   .card .where { flex-basis: 100%; } .card .where + span::before { content: none !important; }
+  .ci { white-space: nowrap; } .ci[data-state=passed] { color: var(--added); } .ci[data-state=failed] { color: var(--removed); } .ci[data-state=running] { color: var(--accent); }
   .long { padding: 0 6px; background: var(--amber); color: var(--bg); cursor: help; }
   .status { color: var(--soft); white-space: nowrap; }
   .status[data-status=waiting] { color: var(--amber); font-weight: 600; }
@@ -186,6 +187,12 @@
   .panel > footer { padding: 8px 18px; border-top: 1px solid var(--line); }
   .panel > footer button { padding: 0; border: 0; color: var(--accent); } .panel > footer button:hover { background: none; text-decoration: underline; }
   #subs { position-area: top span-right; inset: auto; margin: 0 0 6px; width: 380px; max-height: 50vh; overflow-y: auto; padding: 8px; background: var(--bg); color: inherit; border: 1px solid var(--accent); }
+  #starter { width: min(640px, 90vw); padding: 0; background: var(--bg); color: inherit; border: 1px solid var(--accent); }
+  #starter::backdrop { background: rgb(12 12 15 / .7); }
+  #starter form { display: grid; gap: 14px; padding: 18px; border: 0; } #starter h2 { color: var(--accent); }
+  #starter label:not(.prompt) { display: grid; gap: 4px; color: var(--soft); }
+  #starter select { width: 100%; padding: 9px 12px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--accent); }
+  #starter .prompt { min-height: 90px; } #starter button { justify-self: end; padding: 9px 18px; background: var(--accent); color: var(--bg); border: 1px solid var(--accent); }
   /* Collapsed it has its own space; expanded it covers the cards instead of shrinking them. */
   #sidebar { position: fixed; z-index: 5; inset: 0 auto 0 0; width: 52px; display: flex; flex-direction: column; background: var(--sunk); border-right: 1px solid var(--line); transition: width .16s ease-out; }
   #sidebar.open { width: min(380px, 90vw); border-color: var(--accent); box-shadow: 0 0 40px rgb(0 0 0 / .6); }
@@ -253,6 +260,12 @@
 <section id="tray" aria-label="Otras sesiones"></section>
 <footer id="usage" aria-label="Uso de Claude"></footer>
 <div id="toasts" role="status"></div>
+<div id="starter" popover aria-labelledby="starterTitle"><form id="starterForm">
+  <h2 id="starterTitle">Nueva sesión</h2>
+  <label>Carpeta<select id="folder"></select></label>
+  <label class="prompt"><textarea id="first" rows="1" aria-label="Primer mensaje" placeholder="Primer mensaje (opcional), por ejemplo /start-issue ENG-1234"></textarea></label>
+  <button>Abrir</button>
+</form></div>
 
 <dialog id="dialog" tabindex="-1" aria-labelledby="title">
   <div class="panel">
@@ -394,7 +407,17 @@ const longContext = (context) => {
 const tokens = ({ fresh, cached }, context) => fresh ? `<span title="${amount(cached)} más releídos de caché. Incluye subagentes.">${amount(fresh)} tokens${longContext(context)}</span>` : '';
 
 const PULLS = { OPEN: 'abierto', DRAFT: 'borrador', MERGED: 'mergeado', CLOSED: 'cerrado' };
-const pullLink = (pull) => pull ? `<span><a href="${esc(pull.url)}" target="_blank" rel="noopener" draggable="false" title="Abrir el PR en GitHub (${PULLS[pull.state]})">PR #${pull.number}</a>${pull.state === 'OPEN' ? '' : ` ${PULLS[pull.state]}`}</span>` : '';
+const CI = { failed: 'CI falló', running: 'CI corriendo', passed: 'CI ok' };
+const REVIEW = { APPROVED: ['passed', 'aprobado'], CHANGES_REQUESTED: ['failed', 'cambios pedidos'] };
+function pullStatus({ url, checks, conflicts, review }) {
+  const detail = checks?.failed.length ? `Fallaron: ${checks.failed.join(', ')}` : checks?.running ? `Faltan ${checks.running} de ${checks.total} checks` : `Checks que corrieron: ${checks?.total}`;
+  return [
+    checks?.state && `<a class="ci" data-state="${checks.state}" href="${esc(url)}/checks" target="_blank" rel="noopener" draggable="false" title="${esc(detail)}">${CI[checks.state]}</a>`,
+    conflicts && '<b class="ci" data-state="failed">conflictos</b>',
+    REVIEW[review] && `<b class="ci" data-state="${REVIEW[review][0]}">${REVIEW[review][1]}</b>`,
+  ].filter(Boolean).map((part) => ` · ${part}`).join('');
+}
+const pullLink = (pull) => pull ? `<span><a href="${esc(pull.url)}" target="_blank" rel="noopener" draggable="false" title="Abrir el PR en GitHub (${PULLS[pull.state]})">PR #${pull.number}</a>${pull.state === 'OPEN' ? '' : ` ${PULLS[pull.state]}`}${pullStatus(pull)}</span>` : '';
 
 const footer = (s) => [
   s.branch && `<span class="where"><span class="branch" title="${esc(s.branch)}">${esc(s.branch)}</span>${s.worktree ? `<span title="Worktree">${esc(s.folder)}</span>` : ''}<span title="${s.worktree ? 'Repo' : 'Repo, en el checkout principal'}">${esc(s.repo)}</span>${pullLink(s.pull)}</span>`,
@@ -660,12 +683,52 @@ async function openSession(item, url, body) {
   }
 }
 
+function folderLabel({ repo, folder, branch, uncommitted }) {
+  if (!repo) return `${folder} (sin elegir repo)`;
+  const busy = sessions.filter((s) => s.repo === repo && s.folder === folder).length;
+  const state = busy ? plural(busy, 'sesión abierta', 'sesiones abiertas') : uncommitted === 0 ? 'libre' : '';
+  return [folder, branch, state, uncommitted && `${uncommitted} sin commitear`].filter(Boolean).join(' · ');
+}
+
+// Keeps the one chosen, and the nodes: the list may be open when the changes arrive.
+function renderFolders(folders) {
+  const options = new Map([...$('folder').options].map((option) => [option.value, option]));
+  if (folders.length !== options.size || folders.some(({ path }) => !options.has(path))) {
+    const chosen = $('folder').value;
+    const groups = Map.groupBy(folders, ({ repo }) => repo);
+    $('folder').replaceChildren(...[...groups].flatMap(([repo, list]) => {
+      const items = list.map((item) => new Option('', item.path));
+      if (!repo) return items;
+      const group = Object.assign(element('optgroup'), { label: repo });
+      group.append(...items);
+      return group;
+    }));
+    if (options.has(chosen) && folders.some(({ path }) => path === chosen)) $('folder').value = chosen;
+  }
+  for (const option of $('folder').options) option.textContent = folderLabel(folders.find(({ path }) => path === option.value));
+}
+
 $('new').onclick = async () => {
-  showSidebar(false); // It would cover the card.
+  showSidebar(false);
+  $('starter').showPopover();
+  $('first').focus();
+  try {
+    renderFolders(await request('/api/folders'));
+    renderFolders(await request('/api/folders?changes'));
+  } catch (error) { warn(`No pude leer las carpetas: ${error.message}`); }
+};
+$('first').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('starterForm').requestSubmit(); } };
+$('starterForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const prompt = $('first').value.trim();
+  const folder = $('folder').value || undefined; // Not listed yet: the server uses its own.
+  $('starter').hidePopover();
+  $('first').value = '';
   $('new').disabled = true;
-  const key = await openSession({ topic: 'Nueva sesión' }, '/api/new', {});
+  const key = await openSession({ topic: prompt.split('\n')[0].slice(0, 80) || 'Nueva sesión' }, '/api/new', { folder, prompt });
   $('new').disabled = false;
-  if (key && !route().key) go(key); // Ready to write, unless something else was opened meanwhile.
+  if (!key) $('first').value ||= prompt; // So it isn't lost.
+  else if (!prompt && !route().key) go(key); // Ready to write, unless something else was opened meanwhile.
 };
 
 // ---- Notifications
@@ -718,7 +781,31 @@ function expire(toast) {
   document.addEventListener('visibilitychange', () => countdown.play(), { once: true });
 }
 
+const ci = new Map(); // The last known result of each pull request.
+
+function notifyChecks() {
+  const pulls = new Map(sessions.filter((s) => s.pull).map((s) => [s.pull.url, s])); // Sessions can share a branch.
+  for (const [url, { key, issue, pull }] of pulls) {
+    const now = pull.checks?.state;
+    const before = ci.get(url);
+    if (!now || before === now) continue;
+    ci.set(url, now);
+    dropToast(url);
+    if (!before || now === 'running') continue;
+    const toast = element('div', 'toast');
+    toast.dataset.key = url;
+    toast.dataset.status = now === 'failed' ? 'waiting' : '';
+    toast.innerHTML = `<button><b class="ci" data-state="${now}">${CI[now]}</b><span>${esc([issue, `PR #${pull.number}`].filter(Boolean).join(' '))}</span></button><button aria-label="Descartar aviso">✕</button>`;
+    toast.firstChild.onclick = () => { toast.remove(); go(key); };
+    toast.lastChild.onclick = () => toast.remove();
+    $('toasts').append(toast);
+    if (now === 'passed') expire(toast);
+    if (sound) beep(now === 'failed' ? 880 : 520);
+  }
+}
+
 function notify() {
+  notifyChecks();
   for (const s of sessions) {
     const before = phases.get(s.key);
     const now = phase(s);

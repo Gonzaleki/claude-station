@@ -18,7 +18,7 @@ Requiere una Mac, Node 22+ y [Claude Code](https://claude.com/claude-code). No t
 
 ClaudeStation no tiene usuarios ni pide credenciales: usa la cuenta con la que iniciaste sesión en Claude Code. Si falta instalarlo o iniciar sesión, el panel lo avisa.
 
-Las sesiones nuevas arrancan en la carpeta que contiene a esta (`START_DIR=/otra npm start` para cambiarla).
+"Nueva sesión" deja elegir la carpeta y escribir el primer mensaje. Ofrece la carpeta que contiene a esta (`START_DIR=/otra npm start` para cambiarla) y los repos y worktrees que hay en ella. La primera vez en una carpeta, Claude Code pide confiar en ella: corré `claude` ahí y aceptá el aviso.
 
 ## Cómo funciona
 
@@ -30,7 +30,7 @@ Los tests se corren con `npm test`.
 - `screen.js`: reconstruye lo que se ve en esa terminal oculta, con colores. Los paneles propios de Claude Code (`/config`, `/mcp`, `/resume`…) se muestran así en el panel izquierdo y se manejan con el teclado. En sesiones con pestaña no: Terminal.app agrega un Enter a todo lo que se escribe desde afuera.
 - Los archivos adjuntos se copian a la carpeta temporal del sistema (`$TMPDIR/agent-dashboard`), porque el navegador no dice dónde está el archivo original.
 - `branches.js`: el mapa de Branches de la barra lateral. Compara cada worktree, y el checkout principal si no está en main, contra el main remoto, y marca los archivos que tocan más de uno. Solo lee; "Actualizar" hace `git fetch` de main.
-- `pulls.js`: el link al PR de la branch de cada sesión. Usa [`gh`](https://cli.github.com) con la cuenta que tenga logueada; sin `gh`, el link no aparece.
+- `pulls.js`: el link al PR de la branch de cada sesión y, si está abierto, su CI, conflictos y review. El panel avisa cuando el CI falla o termina. "CI ok" cuenta solo los checks que corrieron: el tooltip dice cuántos. Usa [`gh`](https://cli.github.com) con la cuenta que tenga logueada; sin `gh`, el link no aparece.
 - `commands.js`: pide a Claude Code la lista de comandos y skills de cada carpeta, para las sugerencias del input.
 - Las tabs de arriba filtran por repo: hay una por cada repo con sesiones abiertas, y se pone ámbar si alguna te necesita. Las sesiones fuera de un repo solo están en "Todos".
 - "Últimas sesiones" muestra las 20 conversaciones cerradas más recientes. Se retoman en segundo plano.

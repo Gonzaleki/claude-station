@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { branchOf } from './transcripts.js';
 
 const run = promisify(execFile);
 // Rewritten by tools in every worktree, so sharing them says nothing.
@@ -36,6 +37,28 @@ export function parseStatus(output) {
   return changes;
 }
 
+// The main checkout comes first.
+async function listWorktrees(root) {
+  const list = await git(root, 'worktree', 'list', '--porcelain');
+  return list.trim().split('\n\n').map((block) => Object.fromEntries(block.split('\n').map((line) => [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)])))
+    .filter((tree) => tree.HEAD && !('prunable' in tree))
+    .map((tree) => ({ path: tree.worktree, branch: tree.branch?.replace('refs/heads/', '') ?? tree.HEAD.slice(0, 8) }));
+}
+
+// Where a session can start: this folder, and every worktree of the repos in it.
+export async function listFolders(dir) {
+  const inside = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => path.join(dir, entry.name));
+  const roots = [...new Set([dir, ...inside].map((folder) => branchOf(folder)?.root).filter(Boolean))];
+  const trees = await Promise.all(roots.map((root) => listWorktrees(root).then(
+    (list) => list.map((tree) => ({ ...tree, repo: path.basename(root), folder: path.basename(tree.path) })), () => [])));
+  return [{ path: dir, repo: '', folder: path.basename(dir), branch: '' }, ...trees.flat().filter((tree) => tree.path !== dir)];
+}
+
+// Apart from the list: with many large worktrees it takes seconds.
+export const countChanges = (folders) => Promise.all(folders.map(async (folder) => folder.repo
+  ? { ...folder, uncommitted: await git(folder.path, 'status', '--porcelain', '-z').then((out) => parseStatus(out).length, () => undefined) }
+  : folder));
+
 async function readWorktree(dir, branch, main) {
   const [counts, status, committed, base] = await Promise.all([
     git(dir, 'rev-list', '--left-right', '--count', `${main.ref}...HEAD`),
@@ -61,11 +84,9 @@ export async function readBranches(root) {
   const repo = path.basename(root);
   try {
     const main = await mainOf(root);
-    const [list, date] = await Promise.all([git(root, 'worktree', 'list', '--porcelain'), git(root, 'log', '-1', '--format=%ct', main.ref)]);
-    const found = list.trim().split('\n\n').map((block) => Object.fromEntries(block.split('\n').map((line) => [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)])))
-      .filter((tree) => tree.HEAD && !('prunable' in tree));
+    const [found, date] = await Promise.all([listWorktrees(root), git(root, 'log', '-1', '--format=%ct', main.ref)]);
     const trees = await Promise.all(found.map(async (tree) => ({
-      ...await readWorktree(tree.worktree, tree.branch?.replace('refs/heads/', '') ?? tree.HEAD.slice(0, 8), main),
+      ...await readWorktree(tree.path, tree.branch, main),
       principal: tree === found[0],
     })));
     const worktrees = trees.map(({ files, ...tree }) => ({

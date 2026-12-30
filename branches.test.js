@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseStatus, readBranches } from './branches.js';
+import { countChanges, listFolders, parseStatus, readBranches } from './branches.js';
 
 test('two worktrees editing the same file are told so before merging, even if one has not committed yet', async () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branches-')));
@@ -31,6 +31,11 @@ test('two worktrees editing the same file are told so before merging, even if on
     { folder: 'wt-a', principal: false, branch: 'a', ahead: 1, behind: 1, uncommitted: 0, shared: [{ file: 'shared', with: ['wt-b'] }] },
     { folder: 'wt-b', principal: false, branch: 'b', ahead: 0, behind: 1, uncommitted: 1, shared: [{ file: 'shared', with: ['wt-a'] }] },
   ]);
+
+  // A new session can start in any of them, and is told which ones hold unfinished work.
+  fs.mkdirSync(path.join(dir, 'notes'));
+  assert.deepEqual((await countChanges(await listFolders(dir))).map(({ repo, folder, uncommitted }) => [repo, folder, uncommitted]),
+    [['', path.basename(dir), undefined], ['app', 'app', 0], ['app', 'wt-a', 0], ['app', 'wt-b', 1]]);
   fs.rmSync(dir, { recursive: true });
 });
 

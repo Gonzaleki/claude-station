@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Thread, findTranscript, issueOf, lastBranch, listClosed, listSubagents, readThread, subagentTranscript } from './transcripts.js';
-import { fetchMain, readBranches } from './branches.js';
+import { countChanges, fetchMain, listFolders, readBranches } from './branches.js';
 import { listCommands } from './commands.js';
 import { pullOf } from './pulls.js';
 import { readUsage } from './usage.js';
@@ -134,7 +134,9 @@ const server = http.createServer(async (req, res) => {
       const data = await readBody(req);
       if (url.pathname === '/api/file') return json(200, { name: saveFile(req.headers['x-filename'], data) });
       if (url.pathname === '/api/new') {
-        return json(200, { job: await startSession(START_DIR) });
+        const { folder = START_DIR, prompt = '' } = JSON.parse(data);
+        if (!(await listFolders(START_DIR)).some(({ path }) => path === folder)) return json(400, { error: 'Esa carpeta ya no está' });
+        return json(200, { job: await startSession(folder, String(prompt)) });
       }
       if (url.pathname === '/api/resume') {
         return json(200, { job: await resume(JSON.parse(data).id) });
@@ -158,6 +160,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') return json(405, { error: 'Método no permitido' });
     if (url.pathname === '/api/sessions') return json(200, await sessions());
     if (url.pathname === '/api/branches') return json(200, await Promise.all((await openRepos()).map(readBranches)));
+    if (url.pathname === '/api/folders') {
+      const folders = await listFolders(START_DIR);
+      return json(200, url.searchParams.has('changes') ? await countChanges(folders) : folders);
+    }
     if (url.pathname === '/api/usage') return json(200, await readUsage());
     if (url.pathname === '/api/closed') return json(200, await closedSessions(url.searchParams.get('without')?.split(',')));
     if (['/api/menu', '/api/panel', '/api/commands'].includes(url.pathname)) {

@@ -213,13 +213,21 @@ function claude(args, cwd) {
 
 // Returns the job id Claude prints, which is how the session is recognized once it is listed.
 async function inBackground(args, cwd) {
-  const { stdout } = await claude(args, cwd);
+  const { stdout } = await claude(args, cwd).catch((error) => {
+    // Only the person can decide to trust a folder.
+    if (/not trusted/.test(error.stderr)) throw new Error(`Claude todavía no tiene permiso para trabajar en ${cwd}. Corré "claude" en esa carpeta una vez, aceptá el aviso y volvé a intentar`);
+    throw new Error(error.stderr?.trim() || error.message);
+  });
   const job = stdout.match(/\b[0-9a-f]{8}\b/)?.[0];
   if (!job) throw new Error('Claude no confirmó que la abrió');
   return job;
 }
 
-export const startSession = (cwd) => inBackground(BACKGROUND, cwd);
+// After "--", or a message that starts with a dash would be read as an option.
+export function startSession(cwd, raw = '') {
+  const prompt = cleanInput(raw);
+  return inBackground(prompt ? [...BACKGROUND, '--', prompt] : BACKGROUND, cwd);
+}
 
 // One that already ran in the background is restarted: "--bg --resume" would continue a copy of it.
 export function resumeSession({ cwd, id }) {
