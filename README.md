@@ -29,6 +29,8 @@ Los tests se corren con `npm test`.
 - `terminal.js`: escribe en la pestaña de Terminal.app de cada sesión (AppleScript). No envía mensajes si Claude espera un permiso o una respuesta, porque el Enter podría aprobarlo. Los permisos, las preguntas y los planes se responden con botones que salen del menú que Claude muestra, y se vuelve a comprobar que sea el mismo antes de responder. Si la sesión no tiene pestaña, usa una terminal oculta.
 - `screen.js`: reconstruye lo que se ve en esa terminal oculta, con colores. Los paneles propios de Claude Code (`/config`, `/mcp`, `/resume`…) se muestran así en el panel izquierdo y se manejan con el teclado. En sesiones con pestaña no: Terminal.app agrega un Enter a todo lo que se escribe desde afuera.
 - Los archivos adjuntos se copian a la carpeta temporal del sistema (`$TMPDIR/agent-dashboard`), porque el navegador no dice dónde está el archivo original.
+- `branches.js`: el mapa de Branches de la barra lateral. Compara cada worktree, y el checkout principal si no está en main, contra el main remoto, y marca los archivos que tocan más de uno. Solo lee; "Actualizar" hace `git fetch` de main.
+- `pulls.js`: el link al PR de la branch de cada sesión. Usa [`gh`](https://cli.github.com) con la cuenta que tenga logueada; sin `gh`, el link no aparece.
 - `commands.js`: pide a Claude Code la lista de comandos y skills de cada carpeta, para las sugerencias del input.
 - Las tabs de arriba filtran por repo: hay una por cada repo con sesiones abiertas, y se pone ámbar si alguna te necesita. Las sesiones fuera de un repo solo están en "Todos".
 - "Últimas sesiones" muestra las 20 conversaciones cerradas más recientes. Se retoman en segundo plano.

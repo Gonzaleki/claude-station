@@ -51,11 +51,12 @@ export class Thread {
   constructor() {
     this.items = [];
     this.tools = new Map();
-    this.cwd = '';
+    this.folders = []; // Where it has been, the latest first.
     this.model = '';
     this.title = '';
     this.named = false; // By the person: it wins over the generated title.
     this.usage = new Map();
+    this.context = 0; // Tokens the conversation takes now. Unlike `tokens`, it shrinks when compacted.
   }
 
   push(role, text, entry, suffix = '') {
@@ -63,9 +64,10 @@ export class Thread {
   }
 
   add(entry) {
-    if (entry.cwd) this.cwd = entry.cwd;
+    if (entry.cwd && entry.cwd !== this.folders[0]) this.folders = [entry.cwd, ...this.folders.filter((folder) => folder !== entry.cwd)];
     if (entry.aiTitle && !this.named) this.title = entry.aiTitle;
     if (entry.customTitle) { this.title = entry.customTitle; this.named = true; }
+    if (entry.subtype === 'compact_boundary') this.context = 0; // Unknown until the next response.
     if (entry.type === 'user') return this.addUser(entry);
     if (entry.type === 'assistant') return this.addAssistant(entry);
     // Prompts typed while Claude was working are stored as attachments.
@@ -104,7 +106,12 @@ export class Thread {
 
   addAssistant(entry) {
     // One response takes several lines, each repeating its usage: keep one per response.
-    if (entry.message.usage) this.usage.set(entry.message.id, entry.message.usage);
+    const { usage } = entry.message;
+    if (usage) this.usage.set(entry.message.id, usage);
+    // Messages Claude Code writes itself, such as API errors, come with zeros.
+    if (usage && entry.message.model !== '<synthetic>') {
+      this.context = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.output_tokens ?? 0);
+    }
     if (entry.message.model !== '<synthetic>') this.model = entry.message.model ?? '';
     entry.message.content.forEach((block, i) => {
       if (block.type === 'text') this.push('assistant', block.text.trim(), entry, `:${i}`);
@@ -152,8 +159,16 @@ export function readThread(file) {
   return state.thread;
 }
 
-// Sessions start outside any repo and move between worktrees, so the branch is
-// read from the folder the session is in now.
+// Sessions start outside any repo, move between worktrees and go back out between
+// commands, so the branch is read from the last folder that is in a repo.
+export function lastBranch(folders) {
+  for (const folder of folders) {
+    const branch = branchOf(folder);
+    if (branch) return branch;
+  }
+  return null;
+}
+
 export function branchOf(cwd) {
   for (let dir = cwd; dir && dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const git = path.join(dir, '.git');
@@ -164,8 +179,8 @@ export function branchOf(cwd) {
       const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
       const worktree = path.basename(path.dirname(gitDir)) === 'worktrees';
       // A worktree's git folder is <repo>/.git/worktrees/<name>.
-      const repo = path.basename(worktree ? path.resolve(gitDir, '../../..') : dir);
-      return { repo, folder: path.basename(dir), worktree, branch: head.replace('ref: refs/heads/', '').slice(0, head.startsWith('ref:') ? undefined : 8) };
+      const root = worktree ? path.resolve(gitDir, '../../..') : dir;
+      return { root, repo: path.basename(root), folder: path.basename(dir), worktree, branch: head.replace('ref: refs/heads/', '').slice(0, head.startsWith('ref:') ? undefined : 8) };
     } catch { return null; }
   }
   return null;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Thread, branchOf, issueOf, listClosed, listSubagents, readThread } from './transcripts.js';
+import { Thread, branchOf, issueOf, lastBranch, listClosed, listSubagents, readThread } from './transcripts.js';
 
 const user = (content, extra = {}) => ({ type: 'user', uuid: 'u', message: { content }, ...extra });
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agent-dashboard-'));
@@ -77,6 +77,23 @@ test('a worktree is told apart from the main checkout, since the same branch nam
   fs.writeFileSync(path.join(main, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   fs.writeFileSync(path.join(gitDir, 'HEAD'), 'ref: refs/heads/fix/x\n');
   fs.writeFileSync(path.join(root, 'app-wt-1', '.git'), `gitdir: ${gitDir}\n`);
-  assert.deepEqual(branchOf(main), { repo: 'app', folder: 'app', worktree: false, branch: 'main' });
-  assert.deepEqual(branchOf(path.join(root, 'app-wt-1', 'app')), { repo: 'app', folder: 'app-wt-1', worktree: true, branch: 'fix/x' });
+  const thread = new Thread();
+  for (const cwd of [root, main, path.join(root, 'app-wt-1'), root]) thread.add({ cwd });
+  assert.equal(lastBranch(thread.folders).branch, 'fix/x', 'stepping out of the repo does not lose the work');
+  assert.equal(lastBranch([root]), null);
+  assert.deepEqual(branchOf(main), { root: main, repo: 'app', folder: 'app', worktree: false, branch: 'main' });
+  assert.deepEqual(branchOf(path.join(root, 'app-wt-1', 'app')), { root: main, repo: 'app', folder: 'app-wt-1', worktree: true, branch: 'fix/x' });
+});
+
+test('the size of the conversation drops when compacted, or the advice to compact would never go away', () => {
+  const thread = new Thread();
+  const reply = (id, model, usage) => thread.add({ type: 'assistant', uuid: id, message: { id, model, usage, content: [] } });
+  reply('a', 'claude-opus-5-6', { input_tokens: 1, cache_creation_input_tokens: 1000, cache_read_input_tokens: 299_000, output_tokens: 99 });
+  assert.equal(thread.context, 300_100);
+  reply('error', '<synthetic>', { input_tokens: 0, output_tokens: 0 });
+  assert.equal(thread.context, 300_100, 'an API error does not empty the conversation');
+  thread.add({ type: 'system', subtype: 'compact_boundary' });
+  assert.equal(thread.context, 0);
+  reply('b', 'claude-opus-5-6', { input_tokens: 1, cache_creation_input_tokens: 20_000, cache_read_input_tokens: 0, output_tokens: 9 });
+  assert.equal(thread.context, 20_010);
 });

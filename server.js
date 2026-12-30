@@ -5,8 +5,10 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { Thread, branchOf, findTranscript, issueOf, listClosed, listSubagents, readThread, subagentTranscript } from './transcripts.js';
+import { Thread, findTranscript, issueOf, lastBranch, listClosed, listSubagents, readThread, subagentTranscript } from './transcripts.js';
+import { fetchMain, readBranches } from './branches.js';
 import { listCommands } from './commands.js';
+import { pullOf } from './pulls.js';
 import { readUsage } from './usage.js';
 import { answerMenu, liveState, openTabs, pressKeys, readMenu, readPanel, resumeSession, sendPrompt, showTab, startSession, stopSession } from './terminal.js';
 
@@ -35,10 +37,10 @@ async function sessions() {
   // Claude processes started by programs, this one included, are listed for the second they last.
   return open.filter((session) => session.pid && !liveState(session.pid)?.entrypoint?.startsWith('sdk')).map((session) => {
     const file = findTranscript(PROJECTS, session.sessionId);
-    const { items, cwd, model, tokens, title } = file ? readThread(file) : new Thread();
+    const { items, context, folders, model, tokens, title } = file ? readThread(file) : new Thread();
     const subagents = file ? listSubagents(file) : [];
     const last = (role) => items.findLast((item) => item.role === role)?.text.slice(0, 1200) ?? '';
-    const git = branchOf(cwd || session.cwd);
+    const git = lastBranch([...folders, session.cwd]);
     // Background sessions nobody named carry their id as a name.
     const name = (session.name !== session.id && session.name) || title || 'Nueva sesión';
     const issue = issueOf(name, items);
@@ -51,9 +53,11 @@ async function sessions() {
       topic: name.replace(new RegExp(`^${issue || '$^'}[\\s:·-]*`, 'i'), '') || name,
       issue,
       branch: git?.branch ?? '',
+      root: git?.root ?? '',
       repo: git?.repo ?? '',
       folder: git?.folder ?? '',
       worktree: git?.worktree ?? false,
+      pull: git && pullOf(git.root, git.branch),
       model: model.replace(/^claude-(\w)(\w*)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/, (_, a, b, major, minor) => `${a.toUpperCase()}${b} ${[major, minor].filter(Boolean).join('.')}`),
       // The CLI says "busy" for a finished turn that left a process running; the
       // state file says "shell". That session is free for a new prompt.
@@ -65,11 +69,15 @@ async function sessions() {
       reply: last('assistant'),
       tool: items.findLast((item) => item.role === 'tool' && !item.done) ?? null,
       tokens: [tokens, ...subagents.map((agent) => agent.tokens)].reduce((a, b) => ({ fresh: a.fresh + b.fresh, cached: a.cached + b.cached })),
+      context,
       subagents,
       id: session.sessionId,
     };
   }).sort((a, b) => a.startedAt - b.startedAt);
 }
+
+// Those with an open session, like the tabs.
+const openRepos = async () => [...new Set((await sessions()).map((session) => session.root).filter(Boolean))];
 
 function thread(params) {
   const session = params.get('session') ?? '';
@@ -131,6 +139,12 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/resume') {
         return json(200, { job: await resume(JSON.parse(data).id) });
       }
+      if (url.pathname === '/api/fetch') {
+        const { root } = JSON.parse(data);
+        if (!(await openRepos()).includes(root)) return json(400, { error: 'Repo inválido' });
+        await fetchMain(root);
+        return json(200, await readBranches(root));
+      }
       const { pid, text = '', files = [], option, seen, keys = [] } = JSON.parse(data);
       if (!/^\d+$/.test(pid)) return json(400, { error: 'Sesión inválida' });
       if (url.pathname === '/api/prompt') await sendPrompt(pid, String(text), files.map(uploadedPath));
@@ -143,6 +157,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method !== 'GET') return json(405, { error: 'Método no permitido' });
     if (url.pathname === '/api/sessions') return json(200, await sessions());
+    if (url.pathname === '/api/branches') return json(200, await Promise.all((await openRepos()).map(readBranches)));
     if (url.pathname === '/api/usage') return json(200, await readUsage());
     if (url.pathname === '/api/closed') return json(200, await closedSessions(url.searchParams.get('without')?.split(',')));
     if (['/api/menu', '/api/panel', '/api/commands'].includes(url.pathname)) {

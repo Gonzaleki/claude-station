@@ -80,6 +80,7 @@
   .foot span + span:not(:empty)::before, .foot #foot + button::before { content: '::'; margin: 0 8px; color: var(--line); font-weight: 400; }
   .where { display: flex; max-width: 100%; white-space: nowrap; } .where .branch { overflow: hidden; text-overflow: ellipsis; }
   .card .where { flex-basis: 100%; } .card .where + span::before { content: none !important; }
+  .long { padding: 0 6px; background: var(--amber); color: var(--bg); cursor: help; }
   .status { color: var(--soft); white-space: nowrap; }
   .status[data-status=waiting] { color: var(--amber); font-weight: 600; }
   .status:is([data-status=busy], [data-status=working]) { color: var(--accent); }
@@ -93,6 +94,21 @@
   .meter u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
   #user { margin-left: auto; }
   @media (max-width: 1350px) { .reset { display: none; } .meter { width: 70px; } }
+  #branches { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 24px 24px; }
+  .repo + .repo { margin-top: 28px; }
+  .repo > header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; } .repo h2 { color: var(--accent); }
+  .tree { display: grid; grid-template-columns: minmax(120px, 2fr) minmax(0, 5fr); gap: 16px; }
+  .tree > div { padding: 9px 0; border-bottom: 1px solid var(--tint); } .tree:last-child > div { border: 0; }
+  .graph { position: relative; }
+  .graph i { position: absolute; background: var(--line); }
+  .graph .down { width: 2px; top: 0; bottom: 0; } .graph .down.end { bottom: calc(100% - 20px); } .tree.main .graph .down { top: 20px; }
+  .graph .along { top: 19px; height: 2px; right: 5px; } .tree.main .along { background: var(--accent); }
+  .graph .dot { top: 15px; width: 10px; height: 10px; margin-left: -4px; } .graph .tip { right: 0; margin: 0; }
+  .tree.used :is(.along, .tip), .tree.main .dot { background: var(--accent); }
+  .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; } .line b { font-weight: 500; overflow-wrap: anywhere; }
+  .line button { max-width: 100%; margin-left: auto; padding: 0; background: none; border: 0; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line button:hover { text-decoration: underline; } .line .free { margin-left: auto; color: var(--added); } .line .unused { margin-left: auto; }
+  .tree details { color: var(--soft); font-size: 12px; } .tree summary { color: var(--amber); } .tree details div { padding-left: 16px; overflow-wrap: anywhere; }
   #tray { display: flex; flex-wrap: wrap; gap: 8px; max-height: 22vh; overflow-y: auto; padding: 12px 24px; border-top: 1px solid var(--line); }
   #tray:empty { display: none; }
   .chip { display: flex; gap: 8px; max-width: 320px; padding: 4px 10px; background: none; border: 1px solid var(--line); font-size: 12px; }
@@ -113,6 +129,7 @@
   #toolsScroll { flex: 1; min-height: 0; }
   #tools, #thread { display: flex; flex-direction: column; gap: 16px; }
   #thread { max-width: 88ch; margin: 0 auto; }
+  #sending { max-width: 88ch; margin: 16px auto 0; } #sending i:last-child { margin: 0; }
   #older { display: block; margin: 0 auto 16px; }
   .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { padding: 10px 14px; border: 1px solid var(--accent); }
@@ -179,6 +196,8 @@
   #themes button { display: flex; justify-content: space-between; width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); color: var(--accent); }
   #themes button + button { margin-top: 6px; } #themes button:is(:hover, [aria-pressed=true]) { border-color: var(--accent); }
   #themes button[aria-pressed=true]::after { content: '✓'; }
+  #sidebar > button[aria-pressed=true] { background: var(--tint); }
+  .icon svg { display: block; width: 18px; height: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; }
   .icon { flex: 0 0 51px; text-align: center; font-size: 20px; }
   #sidebar:not(.open) .label { display: none; }
   #closed { flex: 1; min-height: 0; overflow-y: auto; }
@@ -221,6 +240,7 @@
 <aside id="sidebar" aria-label="Sesiones">
   <button id="toggle" aria-controls="closed" aria-expanded="false"></button>
   <button id="new" title="Nueva sesión" aria-label="Nueva sesión"><span class="icon">+</span><span class="label">Nueva sesión</span></button>
+  <button id="branchesButton" title="Branches" aria-label="Branches" aria-pressed="false"><span class="icon"><svg viewBox="0 0 16 16"><path d="M4.5 5.5v5M11.5 7.5c0 2.5-7 1-7 3"/><circle cx="4.5" cy="3.5" r="2"/><circle cx="4.5" cy="12.5" r="2"/><circle cx="11.5" cy="5.5" r="2"/></svg></span><span class="label">Branches</span></button>
   <button id="themeButton" popovertarget="themes" title="Tema" aria-label="Tema"><span class="icon">◐</span><span class="label">Tema</span></button>
   <div id="themes" popover aria-label="Tema"></div>
   <section id="closed" aria-labelledby="closedTitle" hidden><h2 id="closedTitle">Últimas sesiones</h2><p id="closedNote" class="soft" role="status"></p><div id="closedList"></div></section>
@@ -229,6 +249,7 @@
 <p id="setup" role="status"></p>
 <p id="error" role="status"></p>
 <main id="cards"></main>
+<section id="branches" aria-label="Branches" hidden></section>
 <section id="tray" aria-label="Otras sesiones"></section>
 <footer id="usage" aria-label="Uso de Claude"></footer>
 <div id="toasts" role="status"></div>
@@ -247,7 +268,7 @@
       <section id="ask" role="alert" hidden><h3 id="askTitle"></h3><pre id="askText" tabindex="0"></pre><div id="options"></div></section>
       <section id="terminal" hidden aria-label="Panel de Claude Code"><pre id="screen" tabindex="0"></pre><div id="keys"></div></section>
     </div>
-    <section class="scroll" id="threadScroll" aria-label="Conversación"><button class="plain" id="older" hidden>Ver anteriores</button><div id="thread"></div></section>
+    <section class="scroll" id="threadScroll" aria-label="Conversación"><button class="plain" id="older" hidden>Ver anteriores</button><div id="thread"></div><div id="sending" class="msg user skeleton" role="status" aria-label="Enviando tu mensaje" hidden><span class="who">Vos</span><i></i><i></i></div></section>
     <form id="form">
       <div id="commands" role="listbox" aria-label="Comandos" hidden></div>
       <p id="note" role="status"></p>
@@ -345,7 +366,7 @@ function updateOrder() {
 
 function draggable(className, key) {
   // Not a <button>: a card has one inside.
-  const node = Object.assign(element('div', className), { draggable: true, tabIndex: 0, role: 'button', onclick: () => go(key) });
+  const node = Object.assign(element('div', className), { draggable: true, tabIndex: 0, role: 'button', onclick: (e) => { if (!e.target.closest('a')) go(key); } });
   node.addEventListener('keydown', (e) => { if (e.target === node && ['Enter', ' '].includes(e.key)) { e.preventDefault(); go(key); } });
   node.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', key); e.dataTransfer.effectAllowed = 'move'; node.classList.add('dragging'); });
   node.addEventListener('dragend', () => node.classList.remove('dragging'));
@@ -363,13 +384,23 @@ function draggable(className, key) {
 }
 
 const amount = (n) => n < 1000 ? String(n) : n < 999_500 ? `${Math.round(n / 1000)}K` : `${(n / 1e6).toFixed(1).replace('.0', '').replace('.', ',')}M`;
-const tokens = ({ fresh, cached }) => fresh ? `<span title="${amount(cached)} más releídos de caché. Incluye subagentes.">${amount(fresh)} tokens</span>` : '';
+// Claude Code compacts by itself somewhere between 200K and 370K, so a higher limit would hardly ever be reached.
+const LONG_CONTEXT = 250_000;
+const longContext = (context) => {
+  if (!(context >= LONG_CONTEXT)) return '';
+  const advice = `La conversación ya ocupa ${amount(context)} tokens, y Claude la relee entera en cada paso. Si seguís con lo mismo, usá /compact para resumirla. Si cambiás de tema, /clear para empezar de cero.`;
+  return ` <b class="long" role="img" title="${advice}" aria-label="${advice}">!</b>`;
+};
+const tokens = ({ fresh, cached }, context) => fresh ? `<span title="${amount(cached)} más releídos de caché. Incluye subagentes.">${amount(fresh)} tokens${longContext(context)}</span>` : '';
+
+const PULLS = { OPEN: 'abierto', DRAFT: 'borrador', MERGED: 'mergeado', CLOSED: 'cerrado' };
+const pullLink = (pull) => pull ? `<span><a href="${esc(pull.url)}" target="_blank" rel="noopener" draggable="false" title="Abrir el PR en GitHub (${PULLS[pull.state]})">PR #${pull.number}</a>${pull.state === 'OPEN' ? '' : ` ${PULLS[pull.state]}`}</span>` : '';
 
 const footer = (s) => [
-  s.branch && `<span class="where"><span class="branch" title="${esc(s.branch)}">${esc(s.branch)}</span>${s.worktree ? `<span title="Worktree">${esc(s.folder)}</span>` : ''}<span title="${s.worktree ? 'Repo' : 'Repo, en el checkout principal'}">${esc(s.repo)}</span></span>`,
+  s.branch && `<span class="where"><span class="branch" title="${esc(s.branch)}">${esc(s.branch)}</span>${s.worktree ? `<span title="Worktree">${esc(s.folder)}</span>` : ''}<span title="${s.worktree ? 'Repo' : 'Repo, en el checkout principal'}">${esc(s.repo)}</span>${pullLink(s.pull)}</span>`,
   s.model && `<span>${esc(s.model)}</span>`,
   status(s.status),
-  tokens(s.tokens),
+  tokens(s.tokens, s.context),
 ].filter(Boolean).join('');
 
 function subagentCount({ subagents }) {
@@ -417,7 +448,80 @@ function renderCards() {
 <span class="foot">${footer(s)}${s.subagents.length ? `<span>${subagentCount(s)}</span>` : ''}</span>`;
   });
   sync($('tray'), ordered.slice(MAX_CARDS), 'key', (s) => s.opening ? skeleton('chip') : draggable('chip', s.key), (s) => s.opening ? `<span>${esc(s.topic)} abriendo…</span>` : `${status(s.status)}<span>${esc([s.issue, s.topic].filter(Boolean).join(' '))}</span>`);
+  renderBranches();
 }
+
+// ---- Branches
+
+let branches; // One per repo, from the server.
+const fetching = new Set();
+
+function showBranches(open) {
+  $('branches').hidden = !open;
+  $('cards').hidden = $('tray').hidden = open;
+  $('branchesButton').setAttribute('aria-pressed', open);
+  if (open) { renderBranches(); loadBranches(); }
+}
+
+async function loadBranches() {
+  try { branches = await request('/api/branches'); }
+  catch (error) { if (!branches) $('branches').textContent = `No pude leer las branches: ${error.message}`; return; }
+  renderBranches();
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// Main runs along the top and each branch leaves it where it was created: the older, the further left.
+// On a logarithmic scale, or one very old branch would push all the others together.
+function branchRows({ main, date, worktrees, repo }) {
+  const principal = worktrees.find((tree) => tree.principal && tree.branch === main);
+  const oldest = Math.max(20, ...worktrees.map((tree) => tree.behind));
+  const left = (tree) => 92 - 88 * Math.log1p(tree.behind) / Math.log1p(oldest);
+  // Newest first, so no line crosses another.
+  const rows = worktrees.filter((tree) => tree !== principal).sort((a, b) => a.behind - b.behind);
+  const down = (trees) => trees.map((tree) => `<i class="down" style="left:${left(tree)}%"></i>`).join('');
+  const used = (tree) => sessions.filter((s) => s.repo === repo && s.folder === tree?.folder);
+  const link = (tree) => used(tree).map((s) => `<button data-key="${esc(s.key)}" title="Abrir la sesión">${esc([s.issue, s.topic].filter(Boolean).join(' '))}</button>`).join('');
+  const work = (tree) => tree.uncommitted ? `<span title="Archivos con cambios sin commitear">${plural(tree.uncommitted, 'archivo', 'archivos')} sin commitear</span>` : '';
+  const mainRow = `<div class="tree main"><div class="graph">${down(rows)}<i class="along" style="left:0"></i>${rows.map((tree) => `<i class="dot" style="left:${left(tree)}%"></i>`).join('')}<i class="dot tip"></i></div>
+    <div><div class="line"><b>${esc(main)}</b><span class="soft">último commit ${ago(date)}</span>${principal ? `<span class="soft">Principal${principal.ahead ? `, ${plural(principal.ahead, 'commit', 'commits')} sin pushear` : ''}${principal.behind ? `, le faltan ${principal.behind}` : ''}</span><span class="soft">${work(principal)}</span>${link(principal)}` : ''}</div></div></div>`;
+  return mainRow + rows.map((tree, i) => {
+    const others = [...new Set(tree.shared.flatMap((s) => s.with))];
+    return `<div class="tree ${used(tree).length ? 'used' : ''}"><div class="graph">${down(rows.slice(i + 1))}<i class="down end" style="left:${left(tree)}%"></i><i class="along" style="left:${left(tree)}%"></i><i class="dot tip"></i></div>
+      <div><div class="line"><b>${esc(tree.branch)}</b><span class="soft">${tree.principal ? 'Principal' : esc(tree.folder)}</span>${link(tree) || (tree.uncommitted ? '<span class="soft unused">sin sesión</span>' : '<span class="free" title="Sin sesión abierta ni cambios sin commitear">libre</span>')}</div>
+      <div class="line soft"><span title="Commits propios que no están en ${esc(main)}"><ins>+${tree.ahead}</ins></span><span title="Commits de ${esc(main)} que le faltan"><del>−${tree.behind}</del></span><span>${tree.behind ? `sale de un ${esc(main)} de ${ago(tree.base)}` : 'al día'}</span>${work(tree)}</div>
+      ${others.length ? `<details><summary>${plural(tree.shared.length, 'archivo', 'archivos')} en común con ${esc(others.join(', '))}</summary>${tree.shared.map((s) => `<div>${esc(s.file)} (${esc(s.with.join(', '))})</div>`).join('')}</details>` : ''}</div></div>`;
+  }).join('');
+}
+
+function renderBranches() {
+  if ($('branches').hidden) return;
+  const repos = (branches ?? []).filter((r) => !tab || r.repo === tab);
+  if (!repos.length) { $('branches').textContent = branches ? 'No hay sesiones abiertas dentro de un repo.' : 'Leyendo las branches…'; return; }
+  if (!$('branches').firstElementChild) $('branches').textContent = '';
+  sync($('branches'), repos, 'root', () => element('section', 'repo'), (r) => `<header><h2>${esc(r.repo)}</h2>${r.fetched == null ? '' : `<span class="soft">${r.fetched ? `main actualizado ${ago(r.fetched)}`.replace('main', esc(r.main)) : 'nunca actualizado'}</span><button class="plain" data-fetch ${fetching.has(r.root) ? 'disabled' : ''}>${fetching.has(r.root) ? 'Actualizando…' : 'Actualizar'}</button>`}</header>
+    ${r.error ? `<p class="failed">No pude leerlo: ${esc(r.error)}</p>` : branchRows(r)}`);
+}
+
+$('branches').onclick = async (e) => {
+  const { key } = e.target.closest('[data-key]')?.dataset ?? {};
+  if (key) return go(key);
+  if (!e.target.closest('[data-fetch]')) return;
+  const root = e.target.closest('.repo').dataset.id;
+  fetching.add(root);
+  renderBranches();
+  try {
+    const fresh = await request('/api/fetch', { root });
+    branches = branches.map((r) => r.root === root ? fresh : r);
+  } catch (error) { warn(`No pude actualizar: ${error.message}`); }
+  fetching.delete(root);
+  renderBranches();
+};
+$('branchesButton').onclick = () => { showSidebar(false); showBranches($('branches').hidden); };
+(async function loopBranches() {
+  if (!$('branches').hidden && !document.hidden) await loadBranches();
+  setTimeout(loopBranches, 60_000); // Not more often: "git status" takes seconds of CPU with many large worktrees.
+})();
 
 // Closing a session: the first click asks, the second one closes it.
 let asking; // { key, at }
@@ -537,6 +641,7 @@ async function openSession(item, url, body) {
   Object.assign(item, { key: `opening-${Date.now()}`, opening: true });
   opening.push(item);
   tab = ''; // Its repo is not known yet, so a filter could hide it.
+  showBranches(false);
   const render = () => { renderCards(); attempt(() => renderClosed(true)); };
   render();
   try {
@@ -727,6 +832,10 @@ function renderForm(session, agent) {
   if (voice.note && !waiting) { note = voice.note; warn = voice.warn; }
   $('note').textContent = note;
   $('note').classList.toggle('warn', warn);
+  // Holds the place of the message until it's in the conversation. A command may never be.
+  const wasHidden = $('sending').hidden;
+  $('sending').hidden = !pending || pending.command || warn || Boolean(agent);
+  if (wasHidden && !$('sending').hidden) $('threadScroll').scrollTop = $('threadScroll').scrollHeight;
 }
 
 function renderImages() {
@@ -1033,13 +1142,13 @@ $('form').onsubmit = async (e) => {
   const attached = images.get(key) ?? [];
   if ((!text.trim() && !attached.length) || $('send').disabled) return;
   const current = () => sessions.find((s) => s.key === key);
-  sent.set(key, { at: Date.now(), sending: true });
+  sent.set(key, { at: Date.now(), sending: true, command: text.startsWith('/') });
   renderForm(current());
   showSuggestions([]);
   try {
     await request('/api/prompt', { pid: key, text, files: attached.map((image) => image.name) });
     // Commands don't always leave a message in the conversation to wait for.
-    if (text.startsWith('/')) sent.delete(key);
+    if (sent.get(key).command) sent.delete(key);
     else sent.set(key, { at: sent.get(key).at });
     drafts.delete(key);
     images.delete(key);
