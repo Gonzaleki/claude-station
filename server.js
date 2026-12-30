@@ -1,0 +1,169 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { Thread, branchOf, findTranscript, issueOf, listClosed, listSubagents, readThread, subagentTranscript } from './transcripts.js';
+import { listCommands } from './commands.js';
+import { readUsage } from './usage.js';
+import { answerPermission, liveState, openTabs, readPermission, resumeSession, sendPrompt, showTab, startSession, stopSession } from './terminal.js';
+
+const PORT = Number(process.env.PORT ?? 4747);
+const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
+const UPLOADS = path.join(os.tmpdir(), 'agent-dashboard');
+// New sessions start in the folder that holds this one, next to the repos.
+const START_DIR = process.env.START_DIR ?? path.dirname(import.meta.dirname);
+const PAGE = new URL('./index.html', import.meta.url);
+const run = promisify(execFile);
+
+const openSessions = async () => JSON.parse((await run('claude', ['agents', '--json'], { timeout: 10_000 })).stdout);
+
+const closedSessions = async (without = [], max = 20) =>
+  listClosed(PROJECTS, new Set([...without, ...(await openSessions()).filter((session) => session.pid).map((session) => session.sessionId)]), max);
+
+// Only what the list offers: a session open twice would write one conversation from two places.
+async function resume(id) {
+  const session = (await closedSessions([], Infinity)).find((closed) => closed.id === id);
+  if (!session) throw new Error('Esa sesión ya está abierta o no la encontré');
+  return resumeSession(session);
+}
+
+async function sessions() {
+  const [open, tabs] = await Promise.all([openSessions(), openTabs()]);
+  // Claude processes started by programs, this one included, are listed for the second they last.
+  return open.filter((session) => session.pid && !liveState(session.pid)?.entrypoint?.startsWith('sdk')).map((session) => {
+    const file = findTranscript(PROJECTS, session.sessionId);
+    const { items, cwd, model, tokens, title } = file ? readThread(file) : new Thread();
+    const subagents = file ? listSubagents(file) : [];
+    const last = (role) => items.findLast((item) => item.role === role)?.text.slice(0, 1200) ?? '';
+    const git = branchOf(cwd || session.cwd);
+    // Background sessions nobody named carry their id as a name.
+    const name = (session.name !== session.id && session.name) || title || 'Nueva sesión';
+    const issue = issueOf(name, items);
+    return {
+      // The session id changes on /clear; the process does not.
+      key: String(session.pid),
+      background: session.kind === 'background',
+      job: session.id,
+      hasTab: Boolean(tabs.of(session.pid, session.kind === 'background' && session.id)),
+      topic: name.replace(new RegExp(`^${issue || '$^'}[\\s:·-]*`, 'i'), '') || name,
+      issue,
+      branch: git?.branch ?? '',
+      folder: git?.folder ?? '',
+      worktree: git?.worktree ?? false,
+      model: model.replace(/^claude-(\w)(\w*)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/, (_, a, b, major, minor) => `${a.toUpperCase()}${b} ${[major, minor].filter(Boolean).join('.')}`),
+      // The CLI says "busy" for a finished turn that left a process running; the
+      // state file says "shell". That session is free for a new prompt.
+      status: liveState(session.pid)?.status ?? session.status ?? session.state ?? 'unknown',
+      waitingFor: session.waitingFor ?? '',
+      startedAt: session.startedAt,
+      lastActivity: file ? fs.statSync(file).mtimeMs : session.startedAt,
+      prompt: last('user'),
+      reply: last('assistant'),
+      tool: items.findLast((item) => item.role === 'tool' && !item.done) ?? null,
+      tokens: [tokens, ...subagents.map((agent) => agent.tokens)].reduce((a, b) => ({ fresh: a.fresh + b.fresh, cached: a.cached + b.cached })),
+      subagents,
+      id: session.sessionId,
+    };
+  }).sort((a, b) => a.startedAt - b.startedAt);
+}
+
+function thread(params) {
+  const session = params.get('session') ?? '';
+  const agent = params.get('agent');
+  const limit = Math.min(Number(params.get('limit')) || 100, 5000);
+  if (!/^[\w-]+$/.test(session) || (agent && !/^[\w-]+$/.test(agent))) return null;
+  const main = findTranscript(PROJECTS, session);
+  const file = main && agent ? subagentTranscript(main, agent) : main;
+  if (!file || !fs.existsSync(file)) return null;
+  const { items } = readThread(file);
+  const messages = items.filter((item) => item.role !== 'tool');
+  const tools = items.filter((item) => item.role === 'tool');
+  return { messages: messages.slice(-limit), tools: tools.slice(-limit), more: messages.length > limit || tools.length > limit };
+}
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 25 * 1024 * 1024) throw new Error('El archivo supera el máximo de 25 MB');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+// The browser doesn't reveal where a file lives, so Claude reads this copy.
+function saveFile(encodedName, data) {
+  const name = path.basename(decodeURIComponent(encodedName ?? '')).replace(/[\x00-\x1f\x7f-\x9f]/g, '_').replace(/^\.+/, '') || 'archivo';
+  const id = randomUUID();
+  fs.mkdirSync(path.join(UPLOADS, id), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(UPLOADS, id, name), data, { mode: 0o600 });
+  return `${id}/${name}`;
+}
+
+function uploadedPath(name) {
+  if (!/^[0-9a-f-]{36}\/[^/]+$/.test(name)) throw new Error('Adjunto inválido');
+  return path.join(UPLOADS, name);
+}
+
+const server = http.createServer(async (req, res) => {
+  const json = (status, body) => {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(body));
+  };
+  // Transcripts can hold secrets. Checking Host stops other websites from
+  // reaching this server through DNS rebinding.
+  if (![`localhost:${PORT}`, `127.0.0.1:${PORT}`].includes(req.headers.host)) return json(403, { error: 'Host no permitido' });
+  try {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    if (req.method === 'POST') {
+      // A prompt can run commands on this Mac: only this page may send one.
+      if (req.headers.origin !== url.origin) return json(403, { error: 'Origen no permitido' });
+      const data = await readBody(req);
+      if (url.pathname === '/api/file') return json(200, { name: saveFile(req.headers['x-filename'], data) });
+      if (url.pathname === '/api/new') {
+        return json(200, { job: await startSession(START_DIR) });
+      }
+      if (url.pathname === '/api/resume') {
+        return json(200, { job: await resume(JSON.parse(data).id) });
+      }
+      const { pid, text = '', files = [], option, seen } = JSON.parse(data);
+      if (!/^\d+$/.test(pid)) return json(400, { error: 'Sesión inválida' });
+      if (url.pathname === '/api/prompt') await sendPrompt(pid, String(text), files.map(uploadedPath));
+      else if (url.pathname === '/api/answer') await answerPermission(pid, option, seen);
+      else if (url.pathname === '/api/focus') await showTab(pid);
+      else if (url.pathname === '/api/stop') await stopSession(pid);
+      else return json(404, { error: 'No existe' });
+      return json(200, { ok: true });
+    }
+    if (req.method !== 'GET') return json(405, { error: 'Método no permitido' });
+    if (url.pathname === '/api/sessions') return json(200, await sessions());
+    if (url.pathname === '/api/usage') return json(200, await readUsage());
+    if (url.pathname === '/api/closed') return json(200, await closedSessions(url.searchParams.get('without')?.split(',')));
+    if (['/api/permission', '/api/commands'].includes(url.pathname)) {
+      const pid = url.searchParams.get('pid') ?? '';
+      const state = /^\d+$/.test(pid) && liveState(pid);
+      if (!state) return json(400, { error: 'Sesión inválida' });
+      return json(200, url.pathname === '/api/permission' ? await readPermission(pid) : await listCommands(state.cwd));
+    }
+    if (url.pathname === '/api/thread') {
+      const body = thread(url.searchParams);
+      return body ? json(200, body) : json(404, { error: 'No encontré esa conversación' });
+    }
+    if (url.pathname !== '/') return json(404, { error: 'No existe' });
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; frame-ancestors 'none'",
+    });
+    res.end(fs.readFileSync(PAGE));
+  } catch (error) {
+    console.error(error);
+    json(500, { error: error.message });
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => console.log(`Agent dashboard: http://localhost:${PORT}`));
