@@ -249,6 +249,7 @@
 
 <aside id="sidebar" aria-label="Sesiones">
   <button id="toggle" aria-controls="closed" aria-expanded="false"></button>
+  <button id="cardsButton" title="Agentes" aria-label="Agentes" aria-pressed="true"><span class="icon"><svg viewBox="0 0 16 16"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg></span><span class="label">Agentes</span></button>
   <button id="new" title="Nueva sesión" aria-label="Nueva sesión"><span class="icon">+</span><span class="label">Nueva sesión</span></button>
   <button id="branchesButton" title="Branches" aria-label="Branches" aria-pressed="false"><span class="icon"><svg viewBox="0 0 16 16"><path d="M4.5 5.5v5M11.5 7.5c0 2.5-7 1-7 3"/><circle cx="4.5" cy="3.5" r="2"/><circle cx="4.5" cy="12.5" r="2"/><circle cx="11.5" cy="5.5" r="2"/></svg></span><span class="label">Branches</span></button>
   <button id="mcpsButton" title="MCPs" aria-label="MCPs" aria-pressed="false"><span class="icon"><svg viewBox="0 0 16 16"><path d="M5.5 1.5v4M10.5 1.5v4M3.5 5.5h9v2a4.5 4.5 0 0 1-9 0zM8 12v3"/></svg></span><span class="label">MCPs</span></button>
@@ -487,6 +488,7 @@ const fetching = new Set();
 // 'branches', 'mcps', or nothing for the cards.
 function showView(view) {
   $('cards').hidden = $('tray').hidden = Boolean(view);
+  $('cardsButton').setAttribute('aria-pressed', !view);
   for (const id of ['branches', 'mcps']) {
     $(id).hidden = id !== view;
     $(`${id}Button`).setAttribute('aria-pressed', id === view);
@@ -549,6 +551,7 @@ $('branches').onclick = async (e) => {
   fetching.delete(root);
   renderBranches();
 };
+$('cardsButton').onclick = () => { showSidebar(false); showView(); };
 $('branchesButton').onclick = () => { showSidebar(false); showView($('branches').hidden ? 'branches' : ''); };
 (async function loopBranches() {
   if (!$('branches').hidden && !document.hidden) await loadBranches();
