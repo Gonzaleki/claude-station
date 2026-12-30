@@ -191,9 +191,9 @@ export async function sendPrompt(pid, raw, files = []) {
   await type(pid, asTyped(text));
 }
 
-const shellQuote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
+export const shellQuote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const openInTerminal = (command) => run('osascript', ['-e', `on run argv
+export const openInTerminal = (command) => run('osascript', ['-e', `on run argv
   tell application "Terminal"
     do script (item 1 of argv)
     activate
@@ -205,8 +205,8 @@ end run`, command], { timeout: 10_000 });
 const BACKGROUND = ['--bg', '--settings', JSON.stringify({ worktree: { bgIsolation: 'none' } })];
 
 // Closes the input: Claude waits 3 seconds for text there while it stays open.
-function claude(args, cwd) {
-  const running = run('claude', args, { cwd, timeout: 30_000 });
+export function claude(args, cwd, timeout = 30_000) {
+  const running = run('claude', args, { cwd, timeout });
   running.child.stdin.end();
   return running;
 }

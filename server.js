@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { Thread, findTranscript, issueOf, lastBranch, listClosed, listSubagents, readThread, subagentTranscript } from './transcripts.js';
 import { countChanges, fetchMain, listFolders, readBranches } from './branches.js';
 import { listCommands } from './commands.js';
+import { listServers, login, logout } from './mcp.js';
 import { pullOf } from './pulls.js';
 import { readUsage } from './usage.js';
 import { answerMenu, liveState, openTabs, pressKeys, readMenu, readPanel, resumeSession, sendPrompt, showTab, startSession, stopSession } from './terminal.js';
@@ -147,6 +148,10 @@ const server = http.createServer(async (req, res) => {
         await fetchMain(root);
         return json(200, await readBranches(root));
       }
+      if (['/api/mcp/login', '/api/mcp/logout'].includes(url.pathname)) {
+        await (url.pathname.endsWith('login') ? login : logout)(String(JSON.parse(data).name), START_DIR);
+        return json(200, { ok: true });
+      }
       const { pid, text = '', files = [], option, seen, keys = [] } = JSON.parse(data);
       if (!/^\d+$/.test(pid)) return json(400, { error: 'Sesión inválida' });
       if (url.pathname === '/api/prompt') await sendPrompt(pid, String(text), files.map(uploadedPath));
@@ -164,6 +169,7 @@ const server = http.createServer(async (req, res) => {
       const folders = await listFolders(START_DIR);
       return json(200, url.searchParams.has('changes') ? await countChanges(folders) : folders);
     }
+    if (url.pathname === '/api/mcp') return json(200, await listServers(START_DIR));
     if (url.pathname === '/api/usage') return json(200, await readUsage());
     if (url.pathname === '/api/closed') return json(200, await closedSessions(url.searchParams.get('without')?.split(',')));
     if (['/api/menu', '/api/panel', '/api/commands'].includes(url.pathname)) {

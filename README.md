@@ -31,6 +31,7 @@ Los tests se corren con `npm test`.
 - Los archivos adjuntos se copian a la carpeta temporal del sistema (`$TMPDIR/agent-dashboard`), porque el navegador no dice dónde está el archivo original.
 - `branches.js`: el mapa de Branches de la barra lateral. Compara cada worktree, y el checkout principal si no está en main, contra el main remoto, y marca los archivos que tocan más de uno. Solo lee; "Actualizar" hace `git fetch` de main.
 - `pulls.js`: el link al PR de la branch de cada sesión y, si está abierto, su CI, conflictos y review. El panel avisa cuando el CI falla o termina. "CI ok" cuenta solo los checks que corrieron: el tooltip dice cuántos. Usa [`gh`](https://cli.github.com) con la cuenta que tenga logueada; sin `gh`, el link no aparece.
+- `mcp.js`: el panel de MCPs de la barra lateral. Muestra los que ven las sesiones de la carpeta de arranque, con los caídos primero. "Conectar" termina en el navegador; los configurados en esta Mac abren además una pestaña de Terminal. Los de claude.ai se desconectan solo desde claude.ai.
 - `commands.js`: pide a Claude Code la lista de comandos y skills de cada carpeta, para las sugerencias del input.
 - Las tabs de arriba filtran por repo: hay una por cada repo con sesiones abiertas, y se pone ámbar si alguna te necesita. Las sesiones fuera de un repo solo están en "Todos".
 - "Últimas sesiones" muestra las 20 conversaciones cerradas más recientes. Se retoman en segundo plano.
