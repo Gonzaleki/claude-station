@@ -162,7 +162,10 @@ export function branchOf(cwd) {
       const gitDir = fs.statSync(git).isDirectory() ? git
         : path.resolve(dir, fs.readFileSync(git, 'utf8').replace('gitdir:', '').trim());
       const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
-      return { folder: path.basename(dir), worktree: path.basename(path.dirname(gitDir)) === 'worktrees', branch: head.replace('ref: refs/heads/', '').slice(0, head.startsWith('ref:') ? undefined : 8) };
+      const worktree = path.basename(path.dirname(gitDir)) === 'worktrees';
+      // A worktree's git folder is <repo>/.git/worktrees/<name>.
+      const repo = path.basename(worktree ? path.resolve(gitDir, '../../..') : dir);
+      return { repo, folder: path.basename(dir), worktree, branch: head.replace('ref: refs/heads/', '').slice(0, head.startsWith('ref:') ? undefined : 8) };
     } catch { return null; }
   }
   return null;

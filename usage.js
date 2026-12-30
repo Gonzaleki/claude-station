@@ -40,16 +40,26 @@ export function parseUsage(text, now = Date.now()) {
 // "/usage" is answered without calling a model, so it costs no tokens. It runs without the
 // person's settings and MCP servers: their hooks have nothing to do here.
 async function read() {
-  const [usage, account] = await Promise.all([
-    claude('-p', '/usage', '--output-format', 'json', '--no-session-persistence', '--setting-sources=', '--strict-mcp-config'),
-    claude('auth', 'status'),
-  ]);
+  const account = await claude('auth', 'status');
+  const usage = await claude('-p', '/usage', '--output-format', 'json', '--no-session-persistence', '--setting-sources=', '--strict-mcp-config');
   return { limits: parseUsage(usage.result ?? ''), user: account.email ?? '', organization: account.orgName ?? '' };
+}
+
+// What the person has to do before Claude Code can work here, if that is why it failed.
+export function setupNeeded({ code, stdout }) {
+  if (code === 'ENOENT') return 'install';
+  try { return JSON.parse(stdout).loggedIn === false ? 'login' : undefined; } // "auth status" exits with an error then.
+  catch { return undefined; }
 }
 
 export function readUsage() {
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.usage;
-  const usage = read();
+  const usage = read().catch((error) => {
+    const setup = setupNeeded(error);
+    if (!setup) throw error;
+    cached = undefined; // It should be noticed as soon as it is done.
+    return { setup };
+  });
   cached = { at: Date.now(), usage };
   usage.catch(() => { cached = undefined; });
   return usage;

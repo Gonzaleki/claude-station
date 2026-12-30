@@ -3,11 +3,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClaudeStation</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%236fb1f3' d='M0 0h16v16H0z'/><path fill='none' stroke='%231b1b1f' stroke-width='2' d='M3 4l4 4-4 4'/><path fill='%231b1b1f' d='M9 4h4v8H9z'/></svg>">
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'station'; // Before painting, so the page does not flash.</script>
 <style>
-  :root {
+  /* On any element, not only the page: each option of the menu is painted with its own theme. */
+  :root, [data-theme=station] {
     color-scheme: dark;
     --bg: #222227; --sunk: #1b1b1f; --ink: #f2f2f4; --soft: #9a9ca6; --line: #44546a;
     --accent: #6fb1f3; --tint: #2b3d51; --amber: #f5b13d; --amber-tint: #3a3020; --added: #7fce9b; --removed: #f0897f;
+  }
+  [data-theme=dracula] {
+    --bg: #282a36; --sunk: #21222c; --ink: #f8f8f2; --soft: #a4accb; --line: #535a7c;
+    --accent: #bd93f9; --tint: #3d3856; --amber: #ffb86c; --amber-tint: #43382f; --added: #50fa7b; --removed: #ff8585;
+  }
+  [data-theme=nord] {
+    --bg: #2e3440; --sunk: #272c36; --ink: #eceff4; --soft: #a9b3c6; --line: #56627a;
+    --accent: #88c0d0; --tint: #394656; --amber: #ebcb8b; --amber-tint: #453f36; --added: #a3be8c; --removed: #e8949c;
+  }
+  [data-theme=gruvbox] {
+    --bg: #282828; --sunk: #1d2021; --ink: #ebdbb2; --soft: #bdae93; --line: #5a524a;
+    --accent: #8ec07c; --tint: #36402f; --amber: #fabd2f; --amber-tint: #443a20; --added: #b8bb26; --removed: #fb7a68;
+  }
+  [data-theme=matrix] {
+    --bg: #0a0f0a; --sunk: #050805; --ink: #d2f5d6; --soft: #7fa886; --line: #26502f;
+    --accent: #3ddc68; --tint: #12331b; --amber: #ffc247; --amber-tint: #33280d; --added: #3ddc68; --removed: #ff8073;
+  }
+  [data-theme=light] {
+    color-scheme: light;
+    --bg: #fafafa; --sunk: #f0f1f3; --ink: #1f2328; --soft: #57606a; --line: #c3cad3;
+    --accent: #0a5cc2; --tint: #dfeafa; --amber: #8a5300; --amber-tint: #fdf1d8; --added: #176f2c; --removed: #b3261e;
   }
   * { box-sizing: border-box; border-radius: 0; }
   [hidden] { display: none !important; }
@@ -18,14 +42,19 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   h1, h2, p { margin: 0; } .soft { color: var(--soft); }
   h2 { font-size: 16px; overflow-wrap: anywhere; }
+  a { color: var(--accent); }
   .plain { padding: 4px 12px; background: none; border: 1px solid var(--accent); color: var(--accent); white-space: nowrap; }
   .plain:hover { background: var(--tint); }
   #stop[data-asking=true] { border-color: var(--amber); color: var(--amber); }
-  body > header { display: grid; grid-template-columns: 1fr auto; justify-items: start; align-items: center; gap: 12px 12px; padding: 20px 24px 16px; }
+  body > header { display: grid; grid-template-columns: auto 1fr auto; justify-items: start; align-items: center; gap: 12px 12px; padding: 20px 24px 16px; }
   h1 { padding: 6px 14px; background: var(--accent); color: var(--bg); font-size: 16px; font-weight: 500; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 0 4px; }
+  #tabs button { padding: 6px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--soft); white-space: nowrap; }
+  #tabs button:hover { background: var(--tint); } #tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+  #tabs button[data-status=waiting] { color: var(--amber); } #tabs button[data-status=waiting][aria-pressed=true] { border-color: var(--amber); }
   #counts { grid-column: 1 / -1; color: var(--soft); }
-  #error { margin: 0 24px 12px; padding: 10px 14px; border: 1px solid var(--amber); }
-  #error:empty { display: none; }
+  #error, #setup { margin: 0 24px 12px; padding: 10px 14px; border: 1px solid var(--amber); }
+  :is(#error, #setup):empty, #setup[data-setup=install] + #error { display: none; }
 
   #cards { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr)); grid-auto-rows: minmax(200px, 1fr); gap: 16px; padding: 4px 24px 24px; }
   .card { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; background: none; border: 1px solid var(--line); overflow: hidden; }
@@ -88,7 +117,7 @@
   .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { padding: 10px 14px; border: 1px solid var(--accent); }
   .msg .who { display: block; color: var(--accent); }
-  .msg b { color: #fff; }
+  .msg b { color: light-dark(#000, #fff); }
   pre { margin: 6px 0 0; padding: 10px; max-height: 240px; overflow: auto; font-size: 12px; background: var(--sunk); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
   .code { position: relative; } .code pre { padding-right: 84px; }
   .copy { position: absolute; top: 5px; right: 5px; padding: 3px 8px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; color: var(--soft); }
@@ -102,7 +131,7 @@
   #ask pre { flex: 0 1 auto; min-height: 60px; max-height: none; margin: 0; border-color: var(--amber); }
   #terminal { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 85%; padding: 14px 18px; border-top: 2px solid var(--accent); background: var(--bg); }
   .panel:has(#terminal:not([hidden])) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  #screen { flex: 0 1 auto; min-height: 60px; max-height: none; margin: 0; white-space: pre; overflow-wrap: normal; line-height: 1.35; }
+  #screen { color: var(--ink); flex: 0 1 auto; min-height: 60px; max-height: none; margin: 0; white-space: pre; overflow-wrap: normal; line-height: 1.35; }
   #screen:focus { border-color: var(--accent); }
   #keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; } #keys button { padding: 4px 10px; background: none; border: 1px solid var(--line); }
   #keys button:hover { border-color: var(--accent); color: var(--accent); } #keys .soft { margin-left: 6px; }
@@ -146,6 +175,10 @@
   #sidebar > button { display: flex; align-items: center; flex-shrink: 0; height: 52px; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--accent); white-space: nowrap; overflow: hidden; }
   #sidebar > button:hover { background: var(--tint); } #sidebar > button:disabled { opacity: .5; cursor: default; }
   #sidebar > button:focus-visible { outline-offset: -2px; }
+  #themes { position-area: right span-bottom; inset: auto; margin: 0 0 0 8px; width: 200px; padding: 8px; background: var(--bg); color: inherit; border: 1px solid var(--accent); }
+  #themes button { display: flex; justify-content: space-between; width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); color: var(--accent); }
+  #themes button + button { margin-top: 6px; } #themes button:is(:hover, [aria-pressed=true]) { border-color: var(--accent); }
+  #themes button[aria-pressed=true]::after { content: '✓'; }
   .icon { flex: 0 0 51px; text-align: center; font-size: 20px; }
   #sidebar:not(.open) .label { display: none; }
   #closed { flex: 1; min-height: 0; overflow-y: auto; }
@@ -166,10 +199,11 @@
   .row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; } .row .soft { white-space: nowrap; }
 
   #toasts { position: fixed; z-index: 10; top: 12px; left: 50%; translate: -50%; display: grid; gap: 8px; width: min(400px, 90vw); }
-  .toast { display: flex; background: var(--bg); border: 1px solid var(--accent); box-shadow: 0 8px 30px rgb(0 0 0 / .5); animation: enter .2s ease-out; }
+  .toast { position: relative; display: flex; background: var(--bg); border: 1px solid var(--accent); box-shadow: 0 8px 30px rgb(0 0 0 / .5); animation: enter .2s ease-out; }
   .toast[data-status=waiting] { border-color: var(--amber); background: var(--amber-tint); }
   .toast button { padding: 10px 14px; background: none; border: 0; } .toast button:first-child { flex: 1; min-width: 0; }
   .toast span { display: block; }
+  .toast i { position: absolute; inset: auto 0 0; height: 3px; background: var(--accent); transform-origin: left; }
   .skeleton { cursor: progress; }
   .skeleton:hover { border-color: var(--line); }
   .skeleton i { display: block; height: 12px; margin-bottom: 10px; background: linear-gradient(90deg, var(--line) 30%, var(--tint) 50%, var(--line) 70%) 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
@@ -187,9 +221,12 @@
 <aside id="sidebar" aria-label="Sesiones">
   <button id="toggle" aria-controls="closed" aria-expanded="false"></button>
   <button id="new" title="Nueva sesión" aria-label="Nueva sesión"><span class="icon">+</span><span class="label">Nueva sesión</span></button>
+  <button id="themeButton" popovertarget="themes" title="Tema" aria-label="Tema"><span class="icon">◐</span><span class="label">Tema</span></button>
+  <div id="themes" popover aria-label="Tema"></div>
   <section id="closed" aria-labelledby="closedTitle" hidden><h2 id="closedTitle">Últimas sesiones</h2><p id="closedNote" class="soft" role="status"></p><div id="closedList"></div></section>
 </aside>
-<header><h1>ClaudeStation</h1><div class="actions"><button class="plain" id="full"></button><button class="plain" id="sound"></button></div><p id="counts"></p></header>
+<header><h1>ClaudeStation</h1><nav id="tabs" aria-label="Filtrar por repo"></nav><div class="actions"><button class="plain" id="full"></button><button class="plain" id="sound"></button></div><p id="counts"></p></header>
+<p id="setup" role="status"></p>
 <p id="error" role="status"></p>
 <main id="cards"></main>
 <section id="tray" aria-label="Otras sesiones"></section>
@@ -232,6 +269,7 @@ let sessions = [];
 let limit = PAGE;
 let shown = '';
 let order = JSON.parse(localStorage.getItem('order') ?? '[]'); // The first MAX_CARDS are cards, the rest go to the tray.
+let tab = localStorage.getItem('tab') ?? ''; // The repo whose sessions are shown, or all of them.
 const drafts = new Map();
 const images = new Map(); // Attached to the next prompt of each session.
 const sent = new Map(); // Prompts not yet seen in their conversation.
@@ -328,7 +366,7 @@ const amount = (n) => n < 1000 ? String(n) : n < 999_500 ? `${Math.round(n / 100
 const tokens = ({ fresh, cached }) => fresh ? `<span title="${amount(cached)} más releídos de caché. Incluye subagentes.">${amount(fresh)} tokens</span>` : '';
 
 const footer = (s) => [
-  s.branch && `<span class="where"><span class="branch" title="${esc(s.branch)}">${esc(s.branch)}</span><span title="${s.worktree ? 'Worktree' : 'Checkout principal de'} ${esc(s.folder)}">${s.worktree ? esc(s.folder) : 'Principal'}</span></span>`,
+  s.branch && `<span class="where"><span class="branch" title="${esc(s.branch)}">${esc(s.branch)}</span>${s.worktree ? `<span title="Worktree">${esc(s.folder)}</span>` : ''}<span title="${s.worktree ? 'Repo' : 'Repo, en el checkout principal'}">${esc(s.repo)}</span></span>`,
   s.model && `<span>${esc(s.model)}</span>`,
   status(s.status),
   tokens(s.tokens),
@@ -340,15 +378,33 @@ function subagentCount({ subagents }) {
   return active ? `${total}, ${active} trabajando` : total;
 }
 
+// One tab per repo with open sessions. Sessions outside any repo are only in "Todos".
+function renderTabs() {
+  const repos = [...new Set(sessions.map((s) => s.repo).filter(Boolean))];
+  if (!repos.includes(tab)) tab = '';
+  sync($('tabs'), repos.length ? ['', ...repos].map((repo) => ({ repo })) : [], 'repo', ({ repo }) => Object.assign(element('button'), { onclick: () => {
+    tab = repo;
+    localStorage.setItem('tab', tab);
+    renderCards();
+  } }), ({ repo }, node) => {
+    node.setAttribute('aria-pressed', repo === tab);
+    node.dataset.status = sessions.some((s) => s.repo === repo && s.status === 'waiting') ? 'waiting' : '';
+    return esc(repo ? repo[0].toUpperCase() + repo.slice(1) : 'Todos');
+  });
+}
+
 function renderCards() {
   updateOrder();
-  const count = (...states) => sessions.filter((s) => states.includes(s.status)).length;
-  $('counts').textContent = sessions.length
-    ? `${sessions.length} sesiones: ${count('waiting')} te necesitan, ${count('busy')} pensando, ${count('idle', 'shell')} terminaron`
+  renderTabs();
+  const visible = sessions.filter((s) => !tab || s.repo === tab);
+  const waiting = sessions.filter((s) => s.status === 'waiting').length;
+  const count = (...states) => visible.filter((s) => states.includes(s.status)).length;
+  $('counts').textContent = visible.length
+    ? `${visible.length} ${visible.length === 1 ? 'sesión' : 'sesiones'}: ${count('waiting')} te necesitan, ${count('busy')} pensando, ${count('idle', 'shell')} terminaron`
     : 'No hay sesiones de Claude Code abiertas';
-  document.title = count('waiting') ? `(${count('waiting')}) ClaudeStation` : 'ClaudeStation';
+  document.title = waiting ? `(${waiting}) ClaudeStation` : 'ClaudeStation';
   const pending = opening.filter((o) => !sessions.some((s) => o.job && s.job === o.job));
-  const ordered = [...order.map((key) => sessions.find((s) => s.key === key)), ...pending];
+  const ordered = [...order.map((key) => visible.find((s) => s.key === key)).filter(Boolean), ...pending];
   const cards = ordered.slice(0, MAX_CARDS);
   $('cards').style.setProperty('--columns', cards.length > 6 ? 4 : cards.length === 4 ? 2 : Math.min(3, cards.length || 1));
   sync($('cards'), cards, 'key', (s) => s.opening ? skeleton('card') : draggable('card', s.key), (s, node) => {
@@ -455,6 +511,23 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('dialog').open
 addEventListener('pointerdown', (e) => { if (!$('closed').hidden && !e.target.closest('#sidebar, #toasts, dialog')) showSidebar(false); });
 showSidebar(false);
 
+// ---- Themes
+
+const THEMES = { station: 'Station', dracula: 'Dracula', nord: 'Nord', gruvbox: 'Gruvbox', matrix: 'Matrix', light: 'Claro' };
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  // Claude Code's panels bring their own colors, made for a dark background.
+  $('screen').dataset.theme = theme === 'light' ? 'station' : theme;
+  for (const button of $('themes').children) button.setAttribute('aria-pressed', button.dataset.theme === theme);
+}
+$('themes').append(...Object.entries(THEMES).map(([theme, name]) => {
+  const button = Object.assign(element('button'), { textContent: name, onclick: () => { localStorage.setItem('theme', theme); setTheme(theme); } });
+  button.dataset.theme = theme;
+  return button;
+}));
+setTheme(document.documentElement.dataset.theme);
+
 // ---- Opening sessions, new or closed
 
 const opening = []; // Also keeps a second click from opening the same one twice.
@@ -463,6 +536,7 @@ const opening = []; // Also keeps a second click from opening the same one twice
 async function openSession(item, url, body) {
   Object.assign(item, { key: `opening-${Date.now()}`, opening: true });
   opening.push(item);
+  tab = ''; // Its repo is not known yet, so a filter could hide it.
   const render = () => { renderCards(); attempt(() => renderClosed(true)); };
   render();
   try {
@@ -528,13 +602,24 @@ const phase = (s) => s.status === 'waiting' ? 'waiting' : s.status === 'busy' ||
 const phases = new Map();
 const dropToast = (key) => $('toasts').querySelector(`[data-key="${CSS.escape(key)}"]`)?.remove();
 
+// Closes the toast when its bar runs out. While the page can't be seen it waits, or it would be missed.
+function expire(toast) {
+  const bar = element('i');
+  toast.append(bar);
+  const countdown = bar.animate({ transform: ['scaleX(1)', 'scaleX(0)'] }, 5000);
+  countdown.onfinish = () => toast.remove();
+  if (!document.hidden) return;
+  countdown.pause();
+  document.addEventListener('visibilitychange', () => countdown.play(), { once: true });
+}
+
 function notify() {
   for (const s of sessions) {
     const before = phases.get(s.key);
     const now = phase(s);
     phases.set(s.key, now);
     if (!before || before === now) continue;
-    dropToast(s.key); // A toast stays until it's handled or stops being true.
+    dropToast(s.key); // Asking for something, a toast stays until it's handled or stops being true.
     const watching = route().key === s.key && document.hasFocus();
     if (now === 'working' || watching) continue;
     const toast = element('div', 'toast');
@@ -544,6 +629,7 @@ function notify() {
     toast.firstChild.onclick = () => go(s.key);
     toast.lastChild.onclick = () => toast.remove();
     $('toasts').append(toast);
+    if (now === 'free') expire(toast);
     if (sound) beep(now === 'waiting' ? 880 : 520);
   }
   const alive = new Set(sessions.map((s) => s.key));
@@ -1049,16 +1135,23 @@ function resetIn(at) {
   return `reinicia en ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ` : ''}${minutes % 60} min`;
 }
 
+const SETUP = {
+  install: 'No encontré Claude Code en esta Mac. Instalalo desde <a href="https://claude.com/claude-code" target="_blank">claude.com/claude-code</a>, iniciá sesión con <code>claude auth login</code> y volvé a correr <code>npm start</code> en una terminal nueva.',
+  login: 'No iniciaste sesión en Claude Code. Corré <code>claude auth login</code> en una terminal: este aviso se va solo cuando termines.',
+};
+
 async function renderUsage() {
   try {
-    const { limits, user, organization } = await request('/api/usage');
+    const { setup = '', limits, user, organization } = await request('/api/usage');
+    if ($('setup').dataset.setup !== setup) { $('setup').dataset.setup = setup; $('setup').innerHTML = SETUP[setup] ?? ''; }
+    if (setup) { $('usage').textContent = ''; return; }
     $('usage').innerHTML = limits.map(({ name, used, elapsed, resetsAt }) => `<span class="limit ${used >= 80 ? 'high' : ''}" title="${resetsAt ? 'La línea blanca marca cuánto pasó del período' : ''}">
       <span>${esc(name)}</span><span class="meter"><i style="width:${Math.min(used, 100)}%"></i>${resetsAt ? `<u style="left:${elapsed}%"></u>` : ''}</span><b>${used}%</b>${resetsAt ? `<span class="reset">${resetIn(resetsAt)}</span>` : ''}</span>`).join('')
       + `<span id="user" title="${esc(organization)}">${esc(user)}</span>`;
     if (!limits.length) $('usage').insertAdjacentHTML('afterbegin', '<span>Claude no informó el uso</span>');
   } catch { $('usage').textContent = 'No pude leer el uso de Claude'; }
 }
-(function loopUsage() { renderUsage().then(() => setTimeout(loopUsage, 60_000)); })();
+(function loopUsage() { renderUsage().then(() => setTimeout(loopUsage, $('setup').dataset.setup ? 5_000 : 60_000)); })();
 
 renderVoice();
 

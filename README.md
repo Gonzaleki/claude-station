@@ -2,12 +2,27 @@
 
 Panel local con todas las sesiones de Claude Code abiertas en esta Mac y sus subagentes. Permite leerlas y escribirles.
 
-    npm start    # http://localhost:4747 (PORT=xxxx para cambiarlo)
-    npm test
+## Primer uso
+
+Requiere una Mac, Node 22+ y [Claude Code](https://claude.com/claude-code). No tiene dependencias, así que no hace falta `npm install`.
+
+1. Iniciar sesión en Claude Code, si todavía no lo hiciste: `claude auth login`.
+2. Clonar y arrancar:
+
+       git clone https://github.com/Gonzaleki/claude-station.git
+       cd claude-station
+       npm start
+
+3. Abrir http://localhost:4747 (`PORT=xxxx npm start` para cambiarlo), preferentemente en Chrome.
+4. Aceptar el permiso de macOS para controlar Terminal: se usa para leer y escribir en las sesiones abiertas en pestañas.
+
+ClaudeStation no tiene usuarios ni pide credenciales: usa la cuenta con la que iniciaste sesión en Claude Code. Si falta instalarlo o iniciar sesión, el panel lo avisa.
 
 Las sesiones nuevas arrancan en la carpeta que contiene a esta (`START_DIR=/otra npm start` para cambiarla).
 
-Requiere Node 22+ y `claude` en el PATH. No tiene dependencias.
+## Cómo funciona
+
+Los tests se corren con `npm test`.
 
 - `server.js`: servidor HTTP, solo escucha en 127.0.0.1. Lista las sesiones con `claude agents --json`.
 - `transcripts.js`: lee las conversaciones de `~/.claude/projects`. Es un formato interno de Claude Code: si algo deja de verse después de una actualización, mirar acá primero.
@@ -15,8 +30,10 @@ Requiere Node 22+ y `claude` en el PATH. No tiene dependencias.
 - `screen.js`: reconstruye lo que se ve en esa terminal oculta, con colores. Los paneles propios de Claude Code (`/config`, `/mcp`, `/resume`…) se muestran así en el panel izquierdo y se manejan con el teclado. En sesiones con pestaña no: Terminal.app agrega un Enter a todo lo que se escribe desde afuera.
 - Los archivos adjuntos se copian a la carpeta temporal del sistema (`$TMPDIR/agent-dashboard`), porque el navegador no dice dónde está el archivo original.
 - `commands.js`: pide a Claude Code la lista de comandos y skills de cada carpeta, para las sugerencias del input.
+- Las tabs de arriba filtran por repo: hay una por cada repo con sesiones abiertas, y se pone ámbar si alguna te necesita. Las sesiones fuera de un repo solo están en "Todos".
 - "Últimas sesiones" muestra las 20 conversaciones cerradas más recientes. Se retoman en segundo plano.
 - Las sesiones creadas o retomadas desde el panel corren en segundo plano (`claude --bg`), sin ventana. "Abrir pestaña" abre una con `claude attach`; cerrarla no corta la sesión.
 - El tachito de una card cierra la sesión (pide un segundo click). La conversación queda en "Últimas sesiones".
 - El micrófono del input usa el reconocimiento de voz de Chrome, siempre en la Mac (`processLocally`): el audio no sale de la máquina. La primera vez Chrome descarga el idioma.
+- El botón ◐ de la barra lateral cambia el tema de todo el panel. Para sumar uno: un bloque `[data-theme=…]` con sus colores y su nombre en `THEMES`, en `index.html`.
 - `index.html`: toda la interfaz.

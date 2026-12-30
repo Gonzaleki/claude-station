@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUsage } from './usage.js';
+import { parseUsage, setupNeeded } from './usage.js';
 
 // Captured from Claude Code 2.1.358.
 const USAGE = `You are currently using your subscription to power your Claude Code usage
@@ -20,4 +20,11 @@ test('each limit keeps its own usage and reset, or the footer would show room th
     ['Semana (Fable)', 0, new Date(2027, 0, 1, 10).getTime()],
   ]);
   assert.equal(limits[0].elapsed, 60, '3 of the 5 hours have gone by');
+});
+
+test('a first-time user is told what is missing, and nobody is sent to log in over an unrelated failure', () => {
+  assert.equal(setupNeeded({ code: 'ENOENT' }), 'install');
+  assert.equal(setupNeeded({ code: 1, stdout: '{ "loggedIn": false, "authMethod": "none" }' }), 'login');
+  assert.equal(setupNeeded({ killed: true, code: null, stdout: '' }), undefined, 'a timeout');
+  assert.equal(setupNeeded({ code: 1, stdout: '{ "is_error": true, "result": "Overloaded" }' }), undefined);
 });

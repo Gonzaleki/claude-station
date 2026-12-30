@@ -51,6 +51,7 @@ async function sessions() {
       topic: name.replace(new RegExp(`^${issue || '$^'}[\\s:·-]*`, 'i'), '') || name,
       issue,
       branch: git?.branch ?? '',
+      repo: git?.repo ?? '',
       folder: git?.folder ?? '',
       worktree: git?.worktree ?? false,
       model: model.replace(/^claude-(\w)(\w*)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/, (_, a, b, major, minor) => `${a.toUpperCase()}${b} ${[major, minor].filter(Boolean).join('.')}`),
@@ -159,7 +160,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; frame-ancestors 'none'",
     });
     res.end(fs.readFileSync(PAGE));
   } catch (error) {

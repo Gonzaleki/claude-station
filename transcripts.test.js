@@ -77,6 +77,6 @@ test('a worktree is told apart from the main checkout, since the same branch nam
   fs.writeFileSync(path.join(main, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   fs.writeFileSync(path.join(gitDir, 'HEAD'), 'ref: refs/heads/fix/x\n');
   fs.writeFileSync(path.join(root, 'app-wt-1', '.git'), `gitdir: ${gitDir}\n`);
-  assert.deepEqual(branchOf(main), { folder: 'app', worktree: false, branch: 'main' });
-  assert.deepEqual(branchOf(path.join(root, 'app-wt-1', 'app')), { folder: 'app-wt-1', worktree: true, branch: 'fix/x' });
+  assert.deepEqual(branchOf(main), { repo: 'app', folder: 'app', worktree: false, branch: 'main' });
+  assert.deepEqual(branchOf(path.join(root, 'app-wt-1', 'app')), { repo: 'app', folder: 'app-wt-1', worktree: true, branch: 'fix/x' });
 });
