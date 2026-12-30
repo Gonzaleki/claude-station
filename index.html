@@ -73,6 +73,7 @@
   dialog { width: min(1400px, 95vw); height: 92vh; max-height: none; padding: 0; color: inherit; background: var(--bg); border: 1px solid var(--accent); overflow: hidden; }
   .actions { display: flex; gap: 8px; } .actions button { padding: 7px; }
   .actions svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  dialog:focus { outline: 0; }
   dialog::backdrop { background: rgb(12 12 15 / .7); }
   .panel { display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 2fr) minmax(0, 3fr); height: 100%; }
   .panel > :is(header, form, footer) { grid-column: 1 / -1; }
@@ -99,8 +100,15 @@
   #ask { display: flex; flex-direction: column; gap: 10px; max-height: 85%; padding: 14px 18px; background: var(--amber-tint); border: 2px solid var(--amber); }
   #ask h3 { margin: 0; font-size: 14px; color: var(--amber); }
   #ask pre { flex: 0 1 auto; min-height: 60px; max-height: none; margin: 0; border-color: var(--amber); }
+  #terminal { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 85%; padding: 14px 18px; border-top: 2px solid var(--accent); background: var(--bg); }
+  .panel:has(#terminal:not([hidden])) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  #screen { flex: 0 1 auto; min-height: 60px; max-height: none; margin: 0; white-space: pre; overflow-wrap: normal; line-height: 1.35; }
+  #screen:focus { border-color: var(--accent); }
+  #keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; } #keys button { padding: 4px 10px; background: none; border: 1px solid var(--line); }
+  #keys button:hover { border-color: var(--accent); color: var(--accent); } #keys .soft { margin-left: 6px; }
   #options { display: grid; gap: 6px; overflow-y: auto; flex-shrink: 0; max-height: 45vh; }
-  #options button { padding: 7px 12px; background: var(--bg); border: 1px solid var(--amber); overflow-wrap: anywhere; }
+  #options button { padding: 7px 12px; background: var(--bg); border: 1px solid var(--amber); overflow-wrap: anywhere; white-space: pre-line; }
+  #options form { display: flex; gap: 6px; padding: 0; border: 0; } #options input { flex: 1; min-width: 0; padding: 7px 12px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--amber); }
   #options button:hover:enabled { background: var(--amber); color: var(--bg); }
   #options button:disabled { opacity: .5; cursor: default; }
 
@@ -117,7 +125,9 @@
   .command b { color: var(--accent); font-weight: 500; }
   .command[aria-selected=true] { background: var(--tint); }
   textarea { flex: 1; min-width: 0; max-height: 30vh; padding: 0; field-sizing: content; resize: none; font: inherit; color: inherit; background: none; border: 0; outline: 0 !important; }
-  #attach { padding: 9px 14px; } #attach:disabled { opacity: .5; cursor: default; }
+  #attach { padding: 9px 14px; } :is(#attach, #voice):disabled { opacity: .5; cursor: default; }
+  #voice { align-self: stretch; padding: 0 11px; } #voice svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  #voice[aria-pressed=true] { background: var(--amber); border-color: var(--amber); color: var(--bg); }
   #send { padding: 9px 18px; background: var(--accent); color: var(--bg); border: 1px solid var(--accent); }
   #send:disabled { opacity: .5; cursor: default; }
   #note:not(:empty) { margin-bottom: 8px; } #note.warn { color: var(--amber); }
@@ -186,7 +196,7 @@
 <footer id="usage" aria-label="Uso de Claude"></footer>
 <div id="toasts" role="status"></div>
 
-<dialog id="dialog" aria-labelledby="title">
+<dialog id="dialog" tabindex="-1" aria-labelledby="title">
   <div class="panel">
     <header>
       <button class="plain" id="back" hidden>← Sesión</button>
@@ -198,13 +208,14 @@
     <div class="left">
       <section class="scroll" id="toolsScroll" aria-label="Comandos y código"><div id="tools"></div></section>
       <section id="ask" role="alert" hidden><h3 id="askTitle"></h3><pre id="askText" tabindex="0"></pre><div id="options"></div></section>
+      <section id="terminal" hidden aria-label="Panel de Claude Code"><pre id="screen" tabindex="0"></pre><div id="keys"></div></section>
     </div>
     <section class="scroll" id="threadScroll" aria-label="Conversación"><button class="plain" id="older" hidden>Ver anteriores</button><div id="thread"></div></section>
     <form id="form">
       <div id="commands" role="listbox" aria-label="Comandos" hidden></div>
       <p id="note" role="status"></p>
       <div id="images"></div>
-      <div><label class="prompt"><textarea id="text" rows="1" role="combobox" aria-autocomplete="list" aria-controls="commands" aria-expanded="false" aria-label="Mensaje para Claude" placeholder="Escribile a Claude, usá / para comandos o arrastrá archivos"></textarea></label><input type="file" id="files" multiple hidden><button type="button" class="plain" id="attach">+ Adjuntar</button><button id="send">Enviar</button></div>
+      <div><label class="prompt"><textarea id="text" rows="1" role="combobox" aria-autocomplete="list" aria-controls="commands" aria-expanded="false" aria-label="Mensaje para Claude" placeholder="Escribile a Claude, usá / para comandos o arrastrá archivos"></textarea></label><input type="file" id="files" multiple hidden><button type="button" class="plain" id="voice"></button><button type="button" class="plain" id="attach">+ Adjuntar</button><button id="send">Enviar</button></div>
     </form>
     <footer class="foot"><span id="foot" style="display:contents"></span><button type="button" class="plain" id="subsButton" popovertarget="subs"></button></footer>
   </div>
@@ -214,7 +225,7 @@
 <script type="module">
 const $ = (id) => document.getElementById(id);
 const LABELS = { waiting: 'Te necesita', busy: 'Pensando', idle: 'Terminó', shell: 'Terminó, con un proceso de fondo', working: 'Trabajando', finished: 'Terminó', quiet: 'Sin actividad' };
-const WAITING = { 'permission prompt': 'un permiso', 'dialog open': 'que uses o cierres un menú' };
+const WAITING = { 'permission prompt': 'un permiso', 'input needed': 'que le respondas', 'dialog open': 'que uses o cierres un menú' };
 const MAX_CARDS = 8;
 const PAGE = 100;
 let sessions = [];
@@ -551,10 +562,73 @@ function renderTool(item) {
   return `<b>${esc(toolName(item.name))}</b> <span class="soft">${esc(item.summary)}</span>${state}<pre>${code}</pre>${item.result ? `<details><summary>Resultado</summary><pre>${esc(item.result)}</pre></details>` : ''}`;
 }
 
+// ---- Voice
+// Only recognized on this Mac: without processLocally Chrome sends the audio to Google.
+
+const VOICE = { langs: ['es-AR'], processLocally: true };
+const VOICE_ERRORS = { 'not-allowed': 'Chrome no tiene permiso para usar el micrófono', 'audio-capture': 'No encontré un micrófono', 'language-not-supported': 'Chrome no puede reconocer español en esta Mac' };
+const voice = { recognition: null, note: '', warn: false };
+
+function renderVoice(note = '', warn = false) {
+  Object.assign(voice, { note, warn });
+  const listening = Boolean(voice.recognition);
+  $('voice').setAttribute('aria-pressed', listening);
+  setIcon('voice', 'M8 1.5a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5M5.5 14.5h5', listening ? 'Dejar de escuchar' : 'Dictar');
+  renderForm(sessions.find((s) => s.key === route().key), route().agent);
+}
+
+// Anything recognized after this is dropped.
+function stopVoice() {
+  const { recognition } = voice;
+  voice.recognition = null;
+  recognition?.abort?.();
+  renderVoice();
+}
+
+async function startVoice() {
+  const Recognition = window.SpeechRecognition;
+  const current = voice.recognition = {}; // Holds the place while the language downloads.
+  try {
+    if (!Recognition?.available) throw new Error('Este navegador no puede reconocer voz en la Mac');
+    let state = await Recognition.available(VOICE);
+    if (state === 'downloadable' || state === 'downloading') {
+      renderVoice('Descargando el español para reconocerlo en tu Mac. Es solo la primera vez…');
+      state = await Recognition.install(VOICE) ? 'available' : 'unavailable';
+    }
+    if (voice.recognition !== current) return; // Stopped meanwhile.
+    if (state !== 'available') throw new Error(VOICE_ERRORS['language-not-supported']);
+
+    const recognition = voice.recognition = Object.assign(new Recognition(), { lang: VOICE.langs[0], processLocally: true, continuous: true, interimResults: true });
+    const before = $('text').value.replace(/(\S)$/, '$1 ');
+    let failed = '';
+    recognition.onresult = ({ results }) => {
+      if (voice.recognition !== recognition) return;
+      $('text').value = before + [...results].map(([best]) => best.transcript.trim()).join(' ');
+      $('text').oninput();
+    };
+    recognition.onerror = ({ error }) => { if (!['no-speech', 'aborted'].includes(error)) failed = VOICE_ERRORS[error] ?? `No pude escucharte: ${error}`; };
+    recognition.onend = () => {
+      if (voice.recognition !== recognition) return;
+      voice.recognition = null;
+      renderVoice(failed, Boolean(failed));
+      $('text').focus();
+    };
+    recognition.start();
+    renderVoice('Te escucho. Tocá el micrófono para terminar.');
+  } catch (error) {
+    if (voice.recognition !== current && voice.recognition?.start === undefined) return;
+    voice.recognition = null;
+    renderVoice(error.message, true);
+  }
+}
+
+// Stops instead of dropping, so the last words still arrive.
+$('voice').onclick = () => { if (!voice.recognition) startVoice(); else if (voice.recognition.stop) voice.recognition.stop(); else stopVoice(); };
+
 function renderForm(session, agent) {
   const waiting = session?.status === 'waiting';
   $('form').hidden = Boolean(agent);
-  $('text').disabled = $('send').disabled = $('attach').disabled = !session || waiting || sent.get(session.key)?.sending;
+  $('text').disabled = $('send').disabled = $('attach').disabled = $('voice').disabled = !session || waiting || sent.get(session.key)?.sending;
   const pending = session && sent.get(session.key);
   let note = '';
   let warn = false;
@@ -564,6 +638,7 @@ function renderForm(session, agent) {
   else if (pending && session.status === 'busy') note = 'Enviado. Si Claude está ocupado, lo lee en cuanto pueda.';
   else if (pending && Date.now() - pending.at > 15000) { note = 'Lo envié, pero no lo veo en la conversación. Revisá la pestaña.'; warn = true; }
   else if (pending) note = 'Enviado.';
+  if (voice.note && !waiting) { note = voice.note; warn = voice.warn; }
   $('note').textContent = note;
   $('note').classList.toggle('warn', warn);
 }
@@ -660,30 +735,114 @@ function suggestionKey(e) {
 
 let asked = ''; // What the block is showing, to redraw it only when it changes.
 
+// Claude's own words for its buttons. The rest of the options are shown as they come.
+const MENU_LABELS = { Next: 'Siguiente', Submit: 'Enviar', 'Submit answers': 'Enviar respuestas', Cancel: 'Cancelar' };
+const optionLabel = (option) => (MENU_LABELS[option] ?? option).replace(/^\[ \] /, '☐ ').replace(/^\[\S\] /, '☑ ');
+
 async function renderAsk(session) {
   const waiting = session?.status === 'waiting';
-  const menu = waiting && session.waitingFor === 'permission prompt' ? await request(`/api/permission?pid=${session.key}`).catch(() => null) : null;
+  const panel = waiting && session.waitingFor === 'dialog open' && !keysPending ? await request(`/api/panel?pid=${session.key}`).catch(() => null) : null;
+  if (keysPending) return; // The answer to the key brings a newer screen.
+  if (route().key === session?.key || !waiting) drawPanel(session, panel);
+  const menu = waiting && !panel ? await request(`/api/menu?pid=${session.key}`).catch(() => null) : null;
   if (route().key !== session?.key && waiting) return; // Navigated elsewhere while loading.
-  const id = waiting ? JSON.stringify([session.key, session.waitingFor, session.hasTab, menu]) : '';
-  if (id === asked) return;
+  const id = waiting && !panel ? JSON.stringify([session.key, session.hasTab, menu]) : '';
+  if (id === asked || answering) return;
   asked = id;
-  $('ask').hidden = !waiting;
-  if (!waiting) return;
-  $('askTitle').textContent = menu ? '⚠ Claude te pide permiso' : `⚠ Claude espera ${waitingFor(session)}`;
+  $('ask').hidden = !id;
+  if (id) drawAsk(session, menu, 700);
+}
+
+let answering = false;
+
+// ---- Claude's own panels (/config, /mcp…), as a small terminal
+
+const PANEL_KEYS = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', ' ': 'Espacio', Tab: 'Tab', Escape: 'Esc' };
+let panelKey; // The session whose panel is shown.
+let drawnPanel = '';
+let queuedKeys = [];
+let keysPending = false;
+
+function drawPanel(session, lines) {
+  const opening = lines && $('terminal').hidden;
+  const wasFocused = $('terminal').contains(document.activeElement);
+  panelKey = lines ? session.key : undefined;
+  $('terminal').hidden = !lines;
+  const html = (lines ?? []).map((line) => line.map(({ text, style }) => {
+    const [color, background] = style.inverse ? [style.background ?? 'var(--bg)', style.color ?? 'var(--ink)'] : [style.color, style.background];
+    const css = [color && `color:${color}`, background && `background:${background}`, style.bold && 'font-weight:600', style.dim && 'opacity:.6'].filter(Boolean).join(';');
+    return css ? `<span style="${esc(css)}">${esc(text)}</span>` : esc(text);
+  }).join('')).join('\n');
+  if (html !== drawnPanel) {
+    drawnPanel = html;
+    $('screen').innerHTML = html;
+    // Keeps the marked line in view.
+    const marked = (lines ?? []).findLastIndex((line) => /^\s*❯/.test(line.map((run) => run.text).join('')));
+    const height = $('screen').scrollHeight / Math.max(1, lines?.length ?? 1);
+    if (marked >= 0 && (marked * height < $('screen').scrollTop || (marked + 2) * height > $('screen').scrollTop + $('screen').clientHeight)) $('screen').scrollTop = (marked - 3) * height;
+  }
+  if (opening) $('screen').focus();
+  else if (!lines && wasFocused) refresh().then(() => { if (!$('text').disabled) $('text').focus(); });
+}
+
+// Keys pressed while the previous ones are on their way go together in the next request.
+async function press(key) {
+  const pid = panelKey;
+  if (!pid) return;
+  queuedKeys.push(key);
+  if (keysPending) return;
+  keysPending = true;
+  try {
+    while (queuedKeys.length) {
+      const lines = await request('/api/keys', { pid, keys: queuedKeys.splice(0) });
+      if (!lines || route().key !== pid) queuedKeys = []; // The rest were meant for a panel that closed.
+      if (route().key === pid) drawPanel({ key: pid }, lines);
+    }
+  } catch (error) { queuedKeys = []; warn(`No pude enviar la tecla: ${error.message}`); }
+  keysPending = false;
+}
+
+$('keys').append(...Object.entries(PANEL_KEYS).map(([key, label]) => Object.assign(element('button'), { type: 'button', textContent: label, onclick: () => { press(key); $('screen').focus(); } })),
+  Object.assign(element('span', 'soft'), { textContent: 'También podés usar el teclado' }));
+$('screen').addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  if (!(e.key in PANEL_KEYS) && e.key !== 'Backspace' && [...e.key].length !== 1) return;
+  e.preventDefault(); // Also keeps Esc from closing the expanded session.
+  press(e.key);
+});
+
+function drawAsk(session, menu, delay) {
+  $('askTitle').textContent = !menu ? `⚠ Claude espera ${waitingFor(session)}` : session.waitingFor === 'permission prompt' ? '⚠ Claude te pide permiso' : '⚠ Claude te pregunta';
   $('askText').textContent = menu?.text ?? (session.tool ? `${toolName(session.tool.name)}\n${session.tool.code}\n\nRespondelo en su pestaña de Terminal.` : 'Respondé esto en su pestaña de Terminal.');
-  const buttons = (menu?.options ?? []).map((label, i) => {
-    // Briefly disabled, so a click meant for the previous request can't answer this one.
-    const button = Object.assign(element('button'), { type: 'button', textContent: label, disabled: true });
-    setTimeout(() => { button.disabled = false; }, 700);
-    button.onclick = async () => {
-      buttons.forEach((other) => { other.disabled = true; });
-      try { await request('/api/answer', { pid: session.key, option: i + 1, seen: menu }); }
-      catch (error) { $('askTitle').textContent = `⚠ No se envió: ${error.message}`; asked = 'retry'; }
-    };
-    return button;
+  if (!menu) {
+    $('options').replaceChildren(Object.assign(element('button'), { type: 'button', textContent: tabLabel(session), onclick: () => $('focus').click() }));
+    return;
+  }
+  const answer = async (option, text) => {
+    answering = true;
+    $('options').querySelectorAll('button, input').forEach((control) => { control.disabled = true; });
+    try {
+      const next = await request('/api/answer', { pid: session.key, option, text, seen: menu });
+      answering = false;
+      if (next && route().key === session.key) { asked = JSON.stringify([session.key, session.hasTab, next]); drawAsk(session, next, 300); }
+      else await refresh();
+    } catch (error) {
+      answering = false;
+      $('askTitle').textContent = `⚠ No se envió: ${error.message}`;
+      asked = 'retry';
+    }
+  };
+  const controls = menu.options.map((option, i) => {
+    if (i + 1 !== menu.writable) return Object.assign(element('button'), { type: 'button', textContent: optionLabel(option), onclick: () => answer(i + 1) });
+    const form = Object.assign(element('form'), { innerHTML: `<input aria-label="Otra respuesta" placeholder="${option.startsWith('Tell') ? 'Decile qué cambiar' : 'Otra respuesta'}"><button>Responder</button>` });
+    form.onsubmit = (e) => { e.preventDefault(); const text = form.firstChild.value.trim(); if (text) answer(i + 1, text); };
+    return form;
   });
-  if (!menu) buttons.push(Object.assign(element('button'), { type: 'button', textContent: tabLabel(session), onclick: () => $('focus').click() }));
-  $('options').replaceChildren(...buttons);
+  $('options').replaceChildren(...controls);
+  // Briefly disabled, so a click meant for the previous request can't answer this one.
+  const buttons = $('options').querySelectorAll('button');
+  buttons.forEach((button) => { button.disabled = true; });
+  setTimeout(() => { if (!answering) buttons.forEach((button) => { button.disabled = false; }); }, delay);
 }
 
 // Runs an update and stays at the bottom if the reader was already there.
@@ -711,6 +870,7 @@ async function renderDialog() {
     $('thread').replaceChildren();
     $('tools').replaceChildren();
     $('older').hidden = true;
+    stopVoice();
     $('text').value = drafts.get(key) ?? '';
     renderImages();
     showSuggestions([]);
@@ -740,7 +900,7 @@ async function renderDialog() {
   if (!dialog.open) {
     dialog.showModal();
     dialog.append($('toasts')); // Anything outside an open modal can't be clicked.
-    if (!$('text').disabled) $('text').focus();
+    ($('text').disabled ? dialog : $('text')).focus(); // Or it would start on "Terminar sesión".
     const from = document.querySelector(`#cards [data-id="${CSS.escape(key)}"]`)?.getBoundingClientRect();
     if (from && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const to = dialog.getBoundingClientRect();
@@ -781,6 +941,7 @@ const refresh = () => attempt(async () => {
 
 $('form').onsubmit = async (e) => {
   e.preventDefault();
+  stopVoice();
   const { key } = route();
   const text = $('text').value;
   const attached = images.get(key) ?? [];
@@ -878,7 +1039,7 @@ $('older').onclick = async () => {
   await attempt(renderDialog);
   scroll.scrollTop = scroll.scrollHeight - fromBottom;
 };
-addEventListener('hashchange', () => attempt(renderDialog));
+addEventListener('hashchange', () => { stopVoice(); attempt(renderDialog); }); // Closing or switching sessions also stops the microphone.
 
 // ---- Plan usage
 
@@ -898,6 +1059,8 @@ async function renderUsage() {
   } catch { $('usage').textContent = 'No pude leer el uso de Claude'; }
 }
 (function loopUsage() { renderUsage().then(() => setTimeout(loopUsage, 60_000)); })();
+
+renderVoice();
 
 (async function loop() {
   await refresh();

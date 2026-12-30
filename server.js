@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { Thread, branchOf, findTranscript, issueOf, listClosed, listSubagents, readThread, subagentTranscript } from './transcripts.js';
 import { listCommands } from './commands.js';
 import { readUsage } from './usage.js';
-import { answerPermission, liveState, openTabs, readPermission, resumeSession, sendPrompt, showTab, startSession, stopSession } from './terminal.js';
+import { answerMenu, liveState, openTabs, pressKeys, readMenu, readPanel, resumeSession, sendPrompt, showTab, startSession, stopSession } from './terminal.js';
 
 const PORT = Number(process.env.PORT ?? 4747);
 const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
@@ -130,10 +130,11 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/resume') {
         return json(200, { job: await resume(JSON.parse(data).id) });
       }
-      const { pid, text = '', files = [], option, seen } = JSON.parse(data);
+      const { pid, text = '', files = [], option, seen, keys = [] } = JSON.parse(data);
       if (!/^\d+$/.test(pid)) return json(400, { error: 'Sesión inválida' });
       if (url.pathname === '/api/prompt') await sendPrompt(pid, String(text), files.map(uploadedPath));
-      else if (url.pathname === '/api/answer') await answerPermission(pid, option, seen);
+      else if (url.pathname === '/api/keys') return json(200, await pressKeys(pid, keys.map(String)));
+      else if (url.pathname === '/api/answer') return json(200, await answerMenu(pid, option, seen, text));
       else if (url.pathname === '/api/focus') await showTab(pid);
       else if (url.pathname === '/api/stop') await stopSession(pid);
       else return json(404, { error: 'No existe' });
@@ -143,11 +144,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/sessions') return json(200, await sessions());
     if (url.pathname === '/api/usage') return json(200, await readUsage());
     if (url.pathname === '/api/closed') return json(200, await closedSessions(url.searchParams.get('without')?.split(',')));
-    if (['/api/permission', '/api/commands'].includes(url.pathname)) {
+    if (['/api/menu', '/api/panel', '/api/commands'].includes(url.pathname)) {
       const pid = url.searchParams.get('pid') ?? '';
       const state = /^\d+$/.test(pid) && liveState(pid);
       if (!state) return json(400, { error: 'Sesión inválida' });
-      return json(200, url.pathname === '/api/permission' ? await readPermission(pid) : await listCommands(state.cwd));
+      if (url.pathname === '/api/panel') return json(200, await readPanel(pid));
+      return json(200, url.pathname === '/api/menu' ? await readMenu(pid) : await listCommands(state.cwd));
     }
     if (url.pathname === '/api/thread') {
       const body = thread(url.searchParams);

@@ -8,6 +8,8 @@ import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const run = promisify(execFile);
+import { renderScreen, styledLines } from './screen.js';
+
 const ESC = '\x1b';
 const paste = (text) => `${ESC}[200~${text}${ESC}[201~`; // Bracketed paste: line breaks don't submit.
 
@@ -88,35 +90,64 @@ function assertReady(pid) {
   if (!canReceivePrompt(liveState(pid))) throw new Error('Claude está esperando una respuesta. Contestala primero');
 }
 
-// Attaches to a background session in a terminal nobody sees, types, and leaves.
-// "script" provides that terminal; "cat" is there because it rejects Node's own pipes.
-const HIDDEN = `cat | script -q /dev/null sh -c 'stty rows 50 cols 160; exec claude attach "$1"' sh "$1"`;
+// A terminal nobody sees, attached to a background session to read its screen and type.
+// "script" provides it; "cat" is there because it rejects Node's own pipes.
+const [ROWS, COLUMNS] = [150, 110]; // Tall, so long requests fit whole.
+const HIDDEN = `cat | script -q /dev/null sh -c 'stty rows ${ROWS} cols ${COLUMNS}; exec claude attach "$1"' sh "$1"`;
+const hidden = new Map(); // By pid. Attaching takes a second, so each one stays a while for the next step.
+
+async function attached(pid) {
+  let terminal = hidden.get(pid);
+  if (!terminal) {
+    terminal = attach(liveState(pid).jobId, () => { if (hidden.get(pid) === terminal) hidden.delete(pid); });
+    hidden.set(pid, terminal);
+  }
+  terminal.keep();
+  await terminal.ready;
+  return terminal;
+}
+
+function attach(job, onExit) {
+  const child = spawn('sh', ['-c', HIDDEN, 'sh', job], { stdio: ['pipe', 'pipe', 'ignore'], detached: true });
+  let output = '';
+  let ended = false;
+  let timer;
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  child.stdin.on('error', () => {}); // It ended early: the waits below report it.
+  child.on('exit', () => { ended = true; clearTimeout(timer); onExit(); });
+  const terminal = {
+    size: () => output.length,
+    since: (size) => output.slice(size),
+    screen: () => renderScreen(output, ROWS, COLUMNS),
+    styled: () => styledLines(output, ROWS, COLUMNS),
+    write: (text) => child.stdin.write(text),
+    // The session itself keeps running.
+    close: () => { onExit(); try { process.kill(-child.pid, 'SIGTERM'); } catch {} },
+    keep: () => { clearTimeout(timer); timer = setTimeout(terminal.close, 15_000); },
+    until: async (ready, error) => {
+      for (const deadline = Date.now() + 8_000; !ready(); await sleep(50)) {
+        if (Date.now() > deadline || ended) { terminal.close(); throw new Error(error); }
+      }
+    },
+    // Until it stops drawing. While Claude works it never does, hence the limit.
+    settle: async (pause = 200) => {
+      for (let i = 0, size = -1; i < 8 && size !== output.length; i++) { size = output.length; await sleep(pause); }
+    },
+  };
+  terminal.ready = terminal.until(() => output.includes(`${ESC}[?2004h`), 'No pude conectarme a la sesión').then(() => terminal.settle());
+  return terminal;
+}
 
 async function sendHidden(pid, text, images) {
-  const terminal = spawn('sh', ['-c', HIDDEN, 'sh', liveState(pid).jobId], { stdio: ['pipe', 'pipe', 'ignore'], detached: true });
-  let output = '';
-  terminal.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
-  terminal.stdin.on('error', () => {}); // It ended early: the waits below report it.
-  const until = async (ready, error) => {
-    for (const deadline = Date.now() + 8_000; !ready(); await sleep(50)) {
-      if (Date.now() > deadline || terminal.exitCode !== null) throw new Error(error);
-    }
-  };
-  try {
-    await until(() => output.includes(`${ESC}[?2004h`), 'No pude conectarme a la sesión');
-    for (let size = -1; size !== output.length;) { size = output.length; await sleep(250); } // Finished drawing.
-    for (const image of images) {
-      assertReady(pid);
-      output = '';
-      terminal.stdin.write(`${paste(image)}${ESC}\r`);
-      await until(() => /Image\P{L}{0,12}#/u.test(output), 'Claude no tomó la imagen. Abrí la pestaña: puede haber quedado texto sin enviar');
-    }
+  const terminal = await attached(pid);
+  for (const image of images) {
     assertReady(pid);
-    terminal.stdin.write(`${asTyped(text)}\r`);
-    await sleep(800); // Leaving at once could drop the last keys.
-  } finally {
-    try { process.kill(-terminal.pid, 'SIGTERM'); } catch {} // The session itself keeps running.
+    const before = terminal.size();
+    terminal.write(`${paste(image)}${ESC}\r`);
+    await terminal.until(() => /Image\P{L}{0,12}#/u.test(terminal.since(before)), 'Claude no tomó la imagen. Abrí la pestaña: puede haber quedado texto sin enviar');
   }
+  assertReady(pid);
+  terminal.write(`${asTyped(text)}\r`);
 }
 
 async function type(pid, text) {
@@ -224,58 +255,131 @@ async function startedBy(pid) {
 
 export async function showTab(pid) {
   const job = liveState(pid)?.jobId;
+  hidden.get(pid)?.close(); // Two terminals of different sizes would fight over the layout.
   if (job && !(await tabOf(pid))) return openInTerminal(`claude attach ${shellQuote(job)}`);
   await inTab(pid, FOCUS);
 }
 
+// An option, or the button that closes a list where several can be marked.
 const OPTION = /^\s*(❯)?\s*(\d+)\.\s+(.+?)\s*$/;
+const BUTTON = /^\s+(❯)?\s{4,}(Next|Submit)$/;
+const FREE_TEXT = /^(\[.\] )?(Type something else|Tell Claude what to change)/;
 
-// Reads the menu Claude is showing. The options come from the screen because
-// they change between requests: "No" is not always in the same position.
+// Reads the menu Claude is showing: a permission, a question or a plan. The options come from
+// the screen because they change between requests: "No" is not always in the same position.
 export function parseMenu(screen) {
   const lines = screen.split('\n').map((line) => line.trimEnd());
-  const at = lines.findLastIndex((line) => line.match(OPTION)?.[1]);
+  const at = lines.findLastIndex((line) => (line.match(OPTION) ?? line.match(BUTTON))?.[1]);
   if (at < 0) return null;
-  const selected = Number(lines[at].match(OPTION)[2]);
 
   let first = at;
-  for (let expected = selected - 1; expected >= 1; expected--) {
+  while (first >= 0 && !OPTION.test(lines[first])) first--;
+  for (let expected = Number(lines[first]?.match(OPTION)[2]) - 1; expected >= 1; expected--) {
     do first--; while (first >= 0 && Number(lines[first].match(OPTION)?.[2]) !== expected);
-    if (first < 0) return null;
   }
+  if (first < 0) return null;
+
   const options = [];
-  for (const line of lines.slice(first)) {
-    const match = line.match(OPTION);
-    if (match && Number(match[2]) === options.length + 1) options.push(match[3]);
-    else if (options.length && /^\s{5,}\S/.test(line)) options[options.length - 1] += ` ${line.trim()}`; // Wrapped label.
+  let selected;
+  let end = first;
+  for (; end < lines.length; end++) {
+    const option = lines[end].match(OPTION);
+    const button = options.length && lines[end].match(BUTTON);
+    if (option && Number(option[2]) === options.length + 1) options.push(option[3]);
+    else if (button) options.push(button[2]);
+    else if (options.length && /^\s{5,}\S/.test(lines[end])) { options[options.length - 1] += `\n${lines[end].trim()}`; continue; } // Its description, or a wrapped label.
     else break;
+    if (end === at) selected = options.length;
   }
-  const top = lines.slice(0, first).findLastIndex((line) => /^─{20,}/.test(line));
-  const text = lines.slice(top + 1, first).filter((line) => !/^\s*[╌─]+$/.test(line)).map((line) => line.replace(/^ /, '')).join('\n').trim();
+  // Every menu says how to leave it. Without that line, this is a list someone wrote.
+  if (!selected || !/\besc\s+to\s+cancel\b/.test(lines.slice(end).join('\n'))) return null;
+
+  const top = lines.slice(0, first).findLastIndex((line) => /^[─▔]{20,}/.test(line));
+  const text = lines.slice(top + 1, first).filter((line) => !/^\s*[╌─]+$/.test(line)).map((line) => line.replace(/^ {1,2}/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   // From the line that opens the request on. Above it, the running tool's mark blinks.
   const block = screen.split('\n').slice(top + 1).join('\n');
-  return { text, options, selected, block };
+  return { text, options, selected, writable: options.findIndex((option) => FREE_TEXT.test(option)) + 1, block };
 }
 
-const isPermission = (pid) => {
-  const state = liveState(pid);
-  return state?.status === 'waiting' && state.waitingFor === 'permission prompt';
-};
+const isWaiting = (pid) => liveState(pid)?.status === 'waiting';
 
-export async function readPermission(pid) {
-  const menu = isPermission(pid) && await tabOf(pid) ? parseMenu(await readScreen(pid)) : null;
-  return menu && { text: menu.text, options: menu.options, selected: menu.selected };
+// What the session shows, and how to type there only if it still shows that.
+async function view(pid) {
+  if (await tabOf(pid)) {
+    return { screen: await readScreen(pid), type: async (keys, block) => await inTab(pid, TYPE_IF_UNCHANGED, keys, block) === 'ok' };
+  }
+  if (!isBackground(pid)) throw new Error('Esa sesión ya no está abierta');
+  const terminal = await attached(pid);
+  return {
+    screen: terminal.screen(),
+    type: (keys, block) => {
+      if (!isWaiting(pid) || parseMenu(terminal.screen())?.block !== block) return false;
+      terminal.write(`${keys}\r`);
+      return true;
+    },
+  };
+}
+
+const withoutBlock = ({ block, ...menu }) => menu;
+
+export async function readMenu(pid) {
+  if (!isWaiting(pid)) return null;
+  const menu = parseMenu((await view(pid)).screen);
+  return menu && withoutBlock(menu);
 }
 
 // `seen` is the menu the person had in front of them. If the terminal shows
 // anything else, nothing is sent: the same key could approve another request.
-export async function answerPermission(pid, option, seen) {
+// Returns the next menu, if there is one: a question can have several steps.
+export async function answerMenu(pid, option, seen, raw = '') {
   const changed = new Error('El pedido cambió. Leelo de nuevo antes de responder');
-  if (!isPermission(pid)) throw changed;
-  const { block, ...menu } = parseMenu(await readScreen(pid)) ?? {};
-  if (!block || JSON.stringify(menu) !== JSON.stringify(seen) || !menu.options[option - 1]) throw changed;
+  if (!isWaiting(pid)) throw changed;
+  const { screen, type: typeIfUnchanged } = await view(pid);
+  const menu = parseMenu(screen);
+  if (!menu || JSON.stringify(withoutBlock(menu)) !== JSON.stringify(seen) || !menu.options[option - 1]) throw changed;
+  const text = cleanInput(raw).replace(/\s*\n\s*/g, ' ');
+  if (Boolean(text) !== (option === menu.writable)) throw new Error('Escribí una respuesta');
   const steps = option - menu.selected;
-  const keys = `${ESC}[${steps < 0 ? 'A' : 'B'}`.repeat(Math.abs(steps));
-  // Checked again inside the script, right before typing. The Enter it adds is the only confirmation.
-  if (await inTab(pid, TYPE_IF_UNCHANGED, keys, block) !== 'ok') throw changed;
+  // The Enter added at the end is the only confirmation.
+  const keys = `${ESC}[${steps < 0 ? 'A' : 'B'}`.repeat(Math.abs(steps)) + asTyped(text);
+  if (!(await typeIfUnchanged(keys, menu.block))) throw changed;
+  await sleep(500);
+  return readMenu(pid);
+}
+
+// Claude's own panels, like /config: each has its own keys, so they are shown as they are.
+// Only for sessions with no tab: Terminal.app adds an Enter to anything typed from here.
+const KEYS = { ArrowUp: `${ESC}[A`, ArrowDown: `${ESC}[B`, ArrowRight: `${ESC}[C`, ArrowLeft: `${ESC}[D`, Enter: '\r', Escape: ESC, Tab: '\t', Backspace: '\x7f' };
+const showsPanel = (pid) => {
+  const state = liveState(pid);
+  return state?.status === 'waiting' && state.waitingFor === 'dialog open';
+};
+
+export async function readPanel(pid) {
+  if (!showsPanel(pid) || !isBackground(pid) || await tabOf(pid)) return null;
+  return panelLines(await attached(pid));
+}
+
+function panelLines(terminal) {
+  const lines = terminal.styled();
+  const text = (line) => line.map((run) => run.text).join('');
+  const top = lines.findLastIndex((line) => /^▔{20,}/.test(text(line))); // Above it is the conversation.
+  const bottom = lines.findLastIndex((line) => text(line).trim());
+  return lines.slice(top + 1, bottom + 1);
+}
+
+// Never while Claude asks for permission: a loose Enter there would approve it.
+export async function pressKeys(pid, keys) {
+  if (!keys.every((key) => Object.hasOwn(KEYS, key) || /^[^\p{C}]$/u.test(key))) throw new Error('Tecla inválida');
+  if (await tabOf(pid)) throw new Error('Esta sesión tiene una pestaña abierta. Usala ahí');
+  if (!isBackground(pid)) throw new Error('Esa sesión ya no está abierta');
+  const terminal = await attached(pid);
+  // Apart, as if typed by hand: together they would look like a paste.
+  for (const key of keys) {
+    if (!showsPanel(pid)) return null;
+    terminal.write(KEYS[key] ?? key);
+    await sleep(Object.hasOwn(KEYS, key) ? 80 : 15);
+  }
+  await terminal.settle(60);
+  return showsPanel(pid) ? panelLines(terminal) : null;
 }

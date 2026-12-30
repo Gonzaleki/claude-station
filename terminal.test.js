@@ -35,7 +35,7 @@ test('every option is read with its own label, because "No" moves and a wrong po
   assert.equal(menu.selected, 1);
   assert.deepEqual(menu.options, [
     'Yes',
-    'Yes, and always allow access to /tmp/x from this project',
+    'Yes, and always allow access to\n/tmp/x from this project',
     'Yes, and switch to auto mode · auto mode handles these prompts for you',
     'No',
   ]);
@@ -58,6 +58,33 @@ test('the blinking mark above a request does not count as a change, but another 
   const { block } = parseMenu(PERMISSION);
   assert.equal(parseMenu(PERMISSION.replace('⏺ Bash', '  Bash')).block, block);
   assert.notEqual(parseMenu(PERMISSION.replace(' touch /tmp/x/b.txt', ' touch /tmp/x/c.txt')).block, block);
+});
+
+// Captured from Claude Code 2.1.358.
+const QUESTION = `
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Frutas
+
+  ¿Qué frutas querés?
+
+    1. [✔] Manzana
+           Dulce
+    2. [ ] Pera
+    3. [ ] Type something else
+  ❯    Submit
+
+  ↑/↓ to navigate · enter to confirm · esc to cancel
+────────────────────────────────────────────────────────────────────────────────`;
+
+test('the button that sends a question is one more position, or the arrows would land on another option', () => {
+  const menu = parseMenu(QUESTION);
+  assert.deepEqual(menu.options, ['[✔] Manzana\nDulce', '[ ] Pera', '[ ] Type something else', 'Submit']);
+  assert.equal(menu.selected, 4);
+  assert.equal(menu.writable, 3, 'this one takes text, so pressing it alone answers nothing');
+});
+
+test('a list in the conversation is not a menu, because its Enter would send whatever is in the input box', () => {
+  assert.equal(parseMenu('❯ 1. Arreglá el bug\n  2. Sumá tests\n\n⏺ Listo\n'), null);
 });
 
 test('without a menu there is nothing to answer', () => {
