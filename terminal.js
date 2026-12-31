@@ -93,7 +93,11 @@ function assertReady(pid) {
 // A terminal nobody sees, attached to a background session to read its screen and type.
 // "script" provides it; "cat" is there because it rejects Node's own pipes.
 const [ROWS, COLUMNS] = [150, 110]; // Tall, so long requests fit whole.
-const HIDDEN = `cat | script -q /dev/null sh -c 'stty rows ${ROWS} cols ${COLUMNS}; exec claude attach "$1"' sh "$1"`;
+// Linux's "script" takes the command as one text, so the job travels in the environment.
+export const hiddenCommand = (platform) => (platform === 'linux'
+  ? `cat | JOB="$1" SHELL=/bin/sh script -q -c 'stty rows ${ROWS} cols ${COLUMNS}; exec claude attach "$JOB"' /dev/null`
+  : `cat | script -q /dev/null sh -c 'stty rows ${ROWS} cols ${COLUMNS}; exec claude attach "$1"' sh "$1"`);
+const HIDDEN = hiddenCommand(process.platform);
 const hidden = new Map(); // By pid. Attaching takes a second, so each one stays a while for the next step.
 
 async function attached(pid) {

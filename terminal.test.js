@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asTyped, attachedImages, canReceivePrompt, cleanInput, parseMenu, parseTabs, splitFiles } from './terminal.js';
+import { asTyped, attachedImages, canReceivePrompt, cleanInput, hiddenCommand, parseMenu, parseTabs, splitFiles } from './terminal.js';
 
 // Captured from Claude Code 2.1.358.
 const PERMISSION = String.raw`⏺ Bash(touch /tmp/x/b.txt)
@@ -119,4 +119,9 @@ test('a background session has a tab only while someone is attached to it, not w
   assert.equal(tabs.of(10), '/dev/ttys001');
   assert.equal(tabs.of(20, 'job1'), '/dev/ttys002');
   assert.equal(tabs.of(20, 'job2'), null);
+});
+
+test('the Mac keeps its own hidden terminal command, since its "script" does not take the Linux options', () => {
+  assert.equal(hiddenCommand('darwin'), `cat | script -q /dev/null sh -c 'stty rows 150 cols 110; exec claude attach "$1"' sh "$1"`);
+  assert.match(hiddenCommand('linux'), /script -q -c '.*' \/dev\/null$/);
 });
