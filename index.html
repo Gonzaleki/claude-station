@@ -21,8 +21,8 @@
     --accent: #88c0d0; --tint: #394656; --amber: #ebcb8b; --amber-tint: #453f36; --added: #a3be8c; --removed: #e8949c;
   }
   [data-theme=gruvbox] {
-    --bg: #282828; --sunk: #1d2021; --ink: #ebdbb2; --soft: #bdae93; --line: #5a524a;
-    --accent: #8ec07c; --tint: #36402f; --amber: #fabd2f; --amber-tint: #443a20; --added: #b8bb26; --removed: #fb7a68;
+    --bg: #35291d; --sunk: #261c13; --ink: #fbf1c7; --soft: #d3bd97; --line: #735b3e;
+    --accent: #b9d03a; --tint: #46481f; --amber: #ffbe3d; --amber-tint: #553d18; --added: #7fd39b; --removed: #ff8a70;
   }
   [data-theme=matrix] {
     --bg: #0a0f0a; --sunk: #050805; --ink: #d2f5d6; --soft: #7fa886; --line: #26502f;
@@ -52,13 +52,12 @@
   #tabs button { padding: 6px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--soft); white-space: nowrap; }
   #tabs button:hover { background: var(--tint); } #tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
   #tabs button[data-status=waiting] { color: var(--amber); } #tabs button[data-status=waiting][aria-pressed=true] { border-color: var(--amber); }
-  #counts { grid-column: 1 / -1; color: var(--soft); }
   #error, #setup { margin: 0 24px 12px; padding: 10px 14px; border: 1px solid var(--amber); }
   :is(#error, #setup):empty, #setup[data-setup=install] + #error { display: none; }
 
-  #cards { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr)); grid-auto-rows: minmax(200px, 1fr); gap: 16px; padding: 4px 24px 24px; }
+  #cards { flex: 1; min-height: 0; overflow-y: auto; display: grid; }
   .card { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; background: none; border: 1px solid var(--line); overflow: hidden; }
-  .card, .chip { cursor: pointer; }
+  .card { cursor: pointer; }
   .close { align-self: center; margin: -6px -8px -6px -4px; padding: 6px 8px; background: none; border: 0; color: var(--soft); white-space: nowrap; }
   .close:hover { color: var(--removed); } .close.asking { color: var(--amber); }
   .card:hover, .card[data-status=busy] { border-color: var(--accent); }
@@ -93,7 +92,7 @@
   .meter { position: relative; width: 110px; height: 8px; background: var(--tint); }
   .meter i { position: absolute; inset: 0 auto 0 0; background: var(--accent); } .limit.high i { background: var(--amber); } .limit.high b { color: var(--amber); }
   .meter u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
-  #user { margin-left: auto; }
+  #limits { display: contents; } #account { display: flex; align-items: center; gap: 20px; margin-left: auto; } #clock { font-variant-numeric: tabular-nums; }
   @media (max-width: 1350px) { .reset { display: none; } .meter { width: 70px; } }
   :is(#branches, #mcps) { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 24px 24px; }
   .repo + .repo { margin-top: 28px; }
@@ -113,11 +112,6 @@
   .line button { max-width: 100%; margin-left: auto; padding: 0; background: none; border: 0; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .line button:hover { text-decoration: underline; } .line .free { margin-left: auto; color: var(--added); } .line .unused { margin-left: auto; }
   .tree details { color: var(--soft); font-size: 12px; } .tree summary { color: var(--amber); } .tree details div { padding-left: 16px; overflow-wrap: anywhere; }
-  #tray { display: flex; flex-wrap: wrap; gap: 8px; max-height: 22vh; overflow-y: auto; padding: 12px 24px; border-top: 1px solid var(--line); }
-  #tray:empty { display: none; }
-  .chip { display: flex; gap: 8px; max-width: 320px; padding: 4px 10px; background: none; border: 1px solid var(--line); font-size: 12px; }
-  .chip:hover { border-color: var(--accent); }
-  .chip > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   dialog { width: min(1400px, 95vw); height: 92vh; max-height: none; padding: 0; color: inherit; background: var(--bg); border: 1px solid var(--accent); overflow: hidden; }
   .actions { display: flex; gap: 8px; } .actions button { padding: 7px; }
@@ -239,17 +233,107 @@
   .skeleton i:nth-child(2) { width: 85%; } .skeleton i:nth-child(3) { width: 55%; } .skeleton .foot i { width: 140px; margin: 0; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @keyframes enter { from { opacity: 0; transform: translateY(-8px); } }
+  .badge:empty { display: none; }
+
+  /* ---- The board: columns by state, soft sheets and solid icons. It only uses the colors of the theme, and goes over the base styles above. */
+  @font-face { font-family: Geist; src: url(/fonts/geist.woff2); font-weight: 100 900; font-display: swap; }
+  :root {
+    --page: linear-gradient(150deg, var(--sunk), color-mix(in srgb, var(--ink) 5%, var(--bg)) 60%, var(--sunk)); --panel: color-mix(in srgb, var(--ink) 3%, var(--bg)); --lane: color-mix(in srgb, var(--sunk) 65%, transparent); --sheet: color-mix(in srgb, var(--ink) 9%, var(--bg)); --warm: var(--amber);
+    --lift: 0 1px 2px rgb(0 0 0 / .06), 0 6px 18px rgb(0 0 0 / .07); --hair: color-mix(in srgb, var(--ink) 10%, transparent);
+    &[data-theme=light] { --page: linear-gradient(150deg, #e3e4e7, #f3f4f5 55%, #e7e8eb); --panel: #f8f9f9; --lane: #eef0f0; --sheet: #fff; --warm: #f59e0b; }
+    ::before, ::after { box-sizing: border-box; }
+    body, dialog, #sidebar { font: 14px/1.5 Geist, system-ui, sans-serif; letter-spacing: -.005em; }
+    body { padding-left: 80px; background: var(--page); }
+    .status::after { animation: none; }
+
+    .plain, #send, #starter button { padding: 8px 16px; border: 0; border-radius: 99px; font-weight: 500; } .plain { background: var(--sheet); color: var(--ink); box-shadow: var(--lift); } .plain:hover:enabled { background: color-mix(in srgb, var(--ink) 6%, var(--sheet)); }
+    #send, #starter button { background: var(--ink); color: var(--bg); }
+    #stop[data-asking=true], .server .asking { color: var(--amber); } #voice[aria-pressed=true] { background: var(--amber); color: var(--bg); }
+
+    body > header { gap: 0 20px; padding: 22px 24px 18px 8px; }
+    h1 { padding: 0; background: none; color: var(--ink); font-size: 42px; font-weight: 300; line-height: 1.15; letter-spacing: -.045em; }
+    #tabs { gap: 6px; padding-top: 5px; } #tabs button { padding: 5px 14px; border: 0; border-radius: 99px; font-size: 13px; font-weight: 500; }
+    #tabs button[aria-pressed=true] { background: var(--sheet); color: var(--ink); box-shadow: var(--lift); } #tabs button[data-status=waiting]::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--amber); vertical-align: 2px; }
+    .actions button { padding: 13px; border-radius: 16px; }
+    #error, #setup { margin: 0 24px 14px 8px; border-radius: 16px; background: var(--amber-tint); border: 0; }
+
+    /* The limits go above the board, as one more row of sheets. */
+    body > header, #setup, #error { order: -2; }
+    #usage { display: contents; } #limits { order: -1; flex-shrink: 0; display: flex; gap: 14px; padding: 0 24px 16px 8px; color: var(--soft); white-space: nowrap; }
+    #account { flex-shrink: 0; margin: -8px 32px 12px 16px; justify-content: space-between; flex-direction: row-reverse; color: var(--soft); font-size: 12px; font-weight: 500; }
+    .limit { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 13px 18px 16px; border-radius: 18px; background: var(--sheet); box-shadow: var(--lift); font-size: 12px; }
+    .limit > :first-child { grid-column: 1 / -1; color: var(--ink); font-size: 14px; font-weight: 500; } .limit b { grid-column: 2; grid-row: 2; font-weight: 600; } .limit .reset { display: block; grid-row: 2; overflow: hidden; text-overflow: ellipsis; }
+    .limit .meter { grid-column: 1 / -1; grid-row: 3; width: auto; height: 4px; margin-top: 7px; border-radius: 4px; background: var(--hair); } .meter i { border-radius: 4px; } .limit.high i { background: var(--warm); } .meter u { background: var(--soft); }
+
+    #cards, #branches, #mcps { margin: 0 24px 20px 8px; border-radius: 26px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--hair), var(--lift); }
+    :is(#branches, #mcps) { padding: 24px 28px; }
+    #cards { grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr)); gap: 14px; padding: 18px; }
+    .lane { display: flex; flex-direction: column; min-height: 0; border-radius: 20px; background: var(--lane); overflow: hidden; }
+    .lane header { display: flex; align-items: center; gap: 8px; padding: 11px 16px 9px; font-weight: 500; } .lane header::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--state); }
+    .lane header b { margin-left: auto; min-width: 26px; padding: 1px 8px; border-radius: 99px; background: var(--sheet); font-size: 12px; font-weight: 500; text-align: center; } .lane header b:empty { display: none; }
+    .stack { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 2px 10px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
+    [data-lane=waiting] { --state: var(--warm); } [data-lane=busy] { --state: var(--accent); } [data-lane=free] { --state: var(--added); }
+    .card { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; border: 0; border-radius: 18px; background: var(--sheet); box-shadow: var(--lift); }
+    .card[data-status=waiting] { box-shadow: var(--lift); } .card[data-status=busy] { box-shadow: var(--lift), 0 8px 22px color-mix(in srgb, var(--accent) 16%, transparent); } .card:hover { background: color-mix(in srgb, var(--ink) 3%, var(--sheet)); }
+    .card > * { padding: 0; }
+    .card > .top { flex-wrap: wrap; align-items: center; gap: 8px; padding: 0; } .top::after { display: none; }
+    .top::before { content: attr(data-initial); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--hue, 220) 75% 68%), hsl(var(--hue, 220) 70% 42%)); color: #fff; font-size: 13px; font-weight: 600; }
+    .card .top strong { order: 1; flex: 1 0 100%; color: var(--ink); font-size: 15px; font-weight: 500; line-height: 1.35; } .top strong + * { margin-left: auto; } .top .soft { font-size: 12px; }
+    .issue { padding: 2px 9px; border-radius: 99px; background: var(--hair); color: var(--soft); font-size: 12px; font-weight: 500; }
+    .card > .body { mask-image: none; font-size: 13px; line-height: 1.45; } .card:not(.skeleton) > .body > .soft, .body .you { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .card:not([data-status=waiting]) > .body { white-space: normal; } .body .you { -webkit-line-clamp: 1; margin-bottom: 2px; } .you > .soft { color: inherit; opacity: .6; }
+    .foot { gap: 4px 12px; } .foot span + span:not(:empty)::before, .foot #foot + button::before { content: none; } .where { gap: 10px; }
+    .where span + span:not(:empty)::before { content: '/'; margin: 0 10px 0 0; color: var(--soft); opacity: .5; }
+    .status { display: inline-flex; align-items: center; gap: 6px; } .foot .status { padding: 2px 10px; border-radius: 99px; background: color-mix(in srgb, currentColor 13%, transparent); font-weight: 500; } .foot .status:is([data-status=idle], [data-status=shell], [data-status=finished]) { color: var(--added); }
+    .status:not(:empty)::after { content: ''; order: -1; width: 6px; height: 6px; margin: 0; border-radius: 50%; background: currentColor; }
+    .long { border-radius: 99px; }
+    .gauge { display: grid; grid-template-columns: 1fr auto; gap: 5px; font-size: 12px; color: var(--soft); } .gauge b { color: var(--ink); font-weight: 600; }
+    .gauge i { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: linear-gradient(var(--state), var(--state)) 0 / var(--used) 100% no-repeat var(--hair); } .gauge[data-high=true] { --state: var(--warm); }
+    /* The whole card opens the session, this only says so. */
+    .card[data-status=waiting]::after { content: 'Responder'; padding: 7px; border-radius: 99px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; text-align: center; }
+
+    #sidebar { width: 80px; gap: 6px; padding-top: 22px; border: 0; background: none; } #sidebar.open { width: min(380px, 90vw); background: var(--panel); }
+    #sidebar > button { height: 48px; margin: 0 14px; border: 0; border-radius: 16px; color: var(--soft); font-size: 15px; font-weight: 500; } #sidebar > button:hover { background: var(--hair); color: var(--ink); }
+    #sidebar > button[aria-pressed=true] { background: var(--sheet); color: var(--ink); box-shadow: var(--lift); }
+    #sidebar > #toggle { height: 52px; margin-bottom: 26px; background: var(--ink); color: var(--bg); }
+    #sidebar .icon { position: relative; flex: 0 0 52px; font-size: 0; } #sidebar .icon svg { display: none; } #sidebar .icon::before { content: ''; display: block; width: 20px; height: 20px; margin: auto; background: currentColor; mask: var(--solid) center / contain no-repeat; }
+    #toggle { --solid: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path fill-rule='evenodd' d='M5 2h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4zm4 2.2V15.8h6a2 2 0 0 0 2-2V6.2a2 2 0 0 0-2-2z'/></svg>"); }
+    #cardsButton { --solid: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><rect x='2' y='2' width='7' height='7' rx='2.2'/><rect x='11' y='2' width='7' height='7' rx='2.2'/><rect x='2' y='11' width='7' height='7' rx='2.2'/><rect x='11' y='11' width='7' height='7' rx='2.2'/></svg>"); }
+    #new { --solid: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path fill-rule='evenodd' d='M10 1.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM9 6v3H6v2h3v3h2v-3h3V9h-3V6z'/></svg>"); }
+    #branchesButton { --solid: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><circle cx='5.5' cy='4.5' r='3'/><circle cx='5.5' cy='15.5' r='3'/><circle cx='14.5' cy='6.5' r='3'/><path d='M5.5 5v10M14.5 7c0 4-9 2-9 6' fill='none' stroke='%23000' stroke-width='2'/></svg>"); }
+    #mcpsButton { --solid: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M6 1.5a1 1 0 0 1 2 0V6h4V1.5a1 1 0 0 1 2 0V6h1.5a1 1 0 0 1 1 1v2a6.5 6.5 0 0 1-5.5 6.4V18.5a1 1 0 0 1-2 0v-3.1A6.5 6.5 0 0 1 3.5 9V7a1 1 0 0 1 1-1H6z'/></svg>"); }
+    #themeButton { --solid: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M10 1.5s6.5 6.3 6.5 10.5a6.5 6.5 0 0 1-13 0C3.5 7.8 10 1.5 10 1.5z'/></svg>"); }
+    #sidebar .badge { position: absolute; top: -11px; right: 5px; min-width: 17px; padding: 0 4px; border-radius: 99px; background: var(--warm); color: #1f2328; font-size: 11px; font-weight: 600; line-height: 17px; }
+    #closed { margin: 10px 10px 14px; border-radius: 18px; background: var(--lane); } #closed h2 { background: var(--panel); border: 0; font-weight: 500; color: var(--ink); } .closed { border-color: var(--hair); } .sub b { color: var(--ink); }
+
+    :is(#themes, #subs, #starter, #commands) { border: 0; border-radius: 20px; background: var(--panel); box-shadow: 0 0 0 1px var(--hair), 0 20px 50px rgb(0 0 0 / .2); }
+    #themes button { border: 0; border-radius: 13px; color: var(--ink); font-weight: 500; } #themes button + button { margin-top: 2px; } #themes button:hover { background: color-mix(in srgb, var(--ink) 10%, var(--bg)); } #themes button[aria-pressed=true] { background: var(--sheet); box-shadow: var(--lift); }
+    #commands { padding: 6px; } .command { border-radius: 12px; } #subs .sub { border-radius: 12px; }
+    .toast { border: 0; border-radius: 18px; overflow: hidden; background: var(--sheet); } .toast[data-status=waiting] { background: var(--amber-tint); }
+    .repo h2, #starter h2 { color: var(--ink); font-size: 20px; font-weight: 400; letter-spacing: -.02em; } .graph .dot { border-radius: 50%; } .server, .tree > div { border-color: var(--hair); } .tree b, .server b { font-weight: 500; }
+
+    dialog { border: 0; border-radius: 28px; background: var(--panel); box-shadow: 0 30px 80px rgb(0 0 0 / .35); }
+    .panel > header { padding: 20px 24px 14px; border: 0; } .panel > header h2 { color: var(--ink); font-size: 26px; font-weight: 300; line-height: 1.2; letter-spacing: -.035em; } #issue:empty { display: none; }
+    .left { margin-left: 18px; border: 0; border-radius: 20px; background: var(--lane); overflow: hidden; }
+    pre { border: 0; border-radius: 12px; } .tool pre { background: var(--sheet); } .tool b { color: var(--ink); font-weight: 600; } .copy { border: 0; border-radius: 99px; background: var(--sheet); } code { border-radius: 6px; }
+    #thread { gap: 20px; } .msg { font-size: 15px; line-height: 1.6; } .msg .who { color: var(--soft); font-size: 12px; font-weight: 500; }
+    .msg.user { align-self: flex-end; max-width: 80%; padding: 10px 16px 12px; border: 0; border-radius: 20px 20px 6px 20px; background: var(--sheet); box-shadow: var(--lift); } #sending { margin-right: 0; width: 60%; }
+    #ask { border: 0; border-radius: 20px; } #ask h3 { font-weight: 500; font-size: 15px; } #ask pre { background: var(--sheet); } #options :is(button, input) { border: 0; border-radius: 99px; padding-inline: 16px; background: var(--sheet); font-weight: 500; } #options button:hover:enabled { background: var(--ink); color: var(--bg); }
+    #terminal { border: 0; background: none; } #keys button { border: 0; border-radius: 99px; background: var(--sheet); }
+    .panel > form { border: 0; padding: 14px 18px 10px; } .prompt, #starter select { border: 0; border-radius: 20px; padding: 11px 16px; background: var(--sheet); box-shadow: var(--lift); } .prompt:focus-within { box-shadow: var(--lift), 0 0 0 2px var(--accent); } .prompt::before { content: '✦'; color: var(--ink); }
+    :is(#attach, #send, #voice) { min-height: 44px; } #voice { padding: 0 13px; } .panel > footer { border: 0; padding: 4px 24px 14px; } .panel > footer button { padding: 0; background: none; box-shadow: none; }
+    @media (max-width: 900px) { #cards { grid-template-columns: repeat(3, minmax(270px, 1fr)); overflow-x: auto; } .left { margin: 0 18px; } #usage .reset { display: none; } }
+  }
+
   @media (max-width: 900px) {
-    #cards { --columns: 1 !important; }
     .panel { grid-template: auto minmax(0, 1fr) minmax(0, 2fr) auto auto / minmax(0, 1fr); }
     .left { border-right: 0; border-bottom: 1px solid var(--line); }
   }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 </style>
 
 <aside id="sidebar" aria-label="Sesiones">
   <button id="toggle" aria-controls="closed" aria-expanded="false"></button>
-  <button id="cardsButton" title="Agentes" aria-label="Agentes" aria-pressed="true"><span class="icon"><svg viewBox="0 0 16 16"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg></span><span class="label">Agentes</span></button>
+  <button id="cardsButton" title="Agentes" aria-label="Agentes" aria-pressed="true"><span class="icon"><svg viewBox="0 0 16 16"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg><span class="badge" id="waitingCount"></span></span><span class="label">Agentes</span></button>
   <button id="new" title="Nueva sesión" aria-label="Nueva sesión"><span class="icon">+</span><span class="label">Nueva sesión</span></button>
   <button id="branchesButton" title="Branches" aria-label="Branches" aria-pressed="false"><span class="icon"><svg viewBox="0 0 16 16"><path d="M4.5 5.5v5M11.5 7.5c0 2.5-7 1-7 3"/><circle cx="4.5" cy="3.5" r="2"/><circle cx="4.5" cy="12.5" r="2"/><circle cx="11.5" cy="5.5" r="2"/></svg></span><span class="label">Branches</span></button>
   <button id="mcpsButton" title="MCPs" aria-label="MCPs" aria-pressed="false"><span class="icon"><svg viewBox="0 0 16 16"><path d="M5.5 1.5v4M10.5 1.5v4M3.5 5.5h9v2a4.5 4.5 0 0 1-9 0zM8 12v3"/></svg></span><span class="label">MCPs</span></button>
@@ -257,14 +341,17 @@
   <div id="themes" popover aria-label="Tema"></div>
   <section id="closed" aria-labelledby="closedTitle" hidden><h2 id="closedTitle">Últimas sesiones</h2><p id="closedNote" class="soft" role="status"></p><div id="closedList"></div></section>
 </aside>
-<header><h1>ClaudeStation</h1><nav id="tabs" aria-label="Filtrar por repo"></nav><div class="actions"><button class="plain" id="full"></button><button class="plain" id="sound"></button></div><p id="counts"></p></header>
+<header><h1>ClaudeStation</h1><nav id="tabs" aria-label="Filtrar por repo"></nav><div class="actions"><button class="plain" id="full"></button><button class="plain" id="sound"></button></div></header>
 <p id="setup" role="status"></p>
 <p id="error" role="status"></p>
-<main id="cards"></main>
+<main id="cards">
+  <section class="lane" data-lane="waiting"><header>Te necesitan<b></b></header><div class="stack"></div></section>
+  <section class="lane" data-lane="busy"><header>Pensando<b></b></header><div class="stack"></div></section>
+  <section class="lane" data-lane="free"><header>Terminaron<b></b></header><div class="stack"></div></section>
+</main>
 <section id="branches" aria-label="Branches" hidden></section>
 <section id="mcps" aria-label="MCPs" hidden></section>
-<section id="tray" aria-label="Otras sesiones"></section>
-<footer id="usage" aria-label="Uso de Claude"></footer>
+<footer id="usage" aria-label="Uso de Claude"><div id="limits"></div><div id="account"><time id="clock"></time><span id="user"></span></div></footer>
 <div id="toasts" role="status"></div>
 <div id="starter" popover aria-labelledby="starterTitle"><form id="starterForm">
   <h2 id="starterTitle">Nueva sesión</h2>
@@ -303,12 +390,11 @@
 const $ = (id) => document.getElementById(id);
 const LABELS = { waiting: 'Te necesita', busy: 'Pensando', idle: 'Terminó', shell: 'Terminó, con un proceso de fondo', working: 'Trabajando', finished: 'Terminó', quiet: 'Sin actividad' };
 const WAITING = { 'permission prompt': 'un permiso', 'input needed': 'que le respondas', 'dialog open': 'que uses o cierres un menú' };
-const MAX_CARDS = 8;
 const PAGE = 100;
 let sessions = [];
 let limit = PAGE;
 let shown = '';
-let order = JSON.parse(localStorage.getItem('order') ?? '[]'); // The first MAX_CARDS are cards, the rest go to the tray.
+let order = JSON.parse(localStorage.getItem('order') ?? '[]');
 let tab = localStorage.getItem('tab') ?? ''; // The repo whose sessions are shown, or all of them.
 const drafts = new Map();
 const images = new Map(); // Attached to the next prompt of each session.
@@ -363,29 +449,26 @@ async function request(url, body) {
   return data;
 }
 
-// ---- Cards and tray
+// ---- Cards
 
 const TRASH = '<svg viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.6 6.5v4.5M9.4 6.5v4.5"/></svg>';
 
 // Holds the place of a session that is starting.
-function skeleton(className) {
-  const node = element('div', `${className} skeleton`);
+function skeleton() {
+  const node = element('div', 'card skeleton');
   node.setAttribute('aria-busy', 'true');
   return node;
 }
 
 function updateOrder() {
   const alive = new Set(sessions.map((s) => s.key));
-  const tray = order.slice(MAX_CARDS).filter((key) => alive.has(key));
-  // A closed card gives its place to the first one in the tray, so the others don't move.
-  const cards = order.slice(0, MAX_CARDS).map((key) => alive.has(key) ? key : tray.shift()).filter(Boolean);
-  order = [...new Set([...cards, ...tray, ...alive])];
+  order = [...new Set([...order.filter((key) => alive.has(key)), ...alive])];
   localStorage.setItem('order', JSON.stringify(order));
 }
 
-function draggable(className, key) {
+function draggable(key) {
   // Not a <button>: a card has one inside.
-  const node = Object.assign(element('div', className), { draggable: true, tabIndex: 0, role: 'button', onclick: (e) => { if (!e.target.closest('a')) go(key); } });
+  const node = Object.assign(element('div', 'card'), { draggable: true, tabIndex: 0, role: 'button', onclick: (e) => { if (!e.target.closest('a')) go(key); } });
   node.addEventListener('keydown', (e) => { if (e.target === node && ['Enter', ' '].includes(e.key)) { e.preventDefault(); go(key); } });
   node.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', key); e.dataTransfer.effectAllowed = 'move'; node.classList.add('dragging'); });
   node.addEventListener('dragend', () => node.classList.remove('dragging'));
@@ -453,30 +536,39 @@ function renderTabs() {
   });
 }
 
+// The same color for a repo every time.
+const hue = (repo) => [...repo].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 210);
+// How close the conversation is to the size where it should be summarized.
+function gauge(context) {
+  if (!context) return '';
+  const used = Math.min(100, Math.round(context / LONG_CONTEXT * 100));
+  return `<span class="gauge" data-high="${used >= 80}" style="--used:${used}%" title="${amount(context)} tokens. Al llegar a ${amount(LONG_CONTEXT)} conviene resumir la conversación con /compact"><span>Contexto</span><b>${used}%</b><i></i></span>`;
+}
+
 function renderCards() {
   updateOrder();
   renderTabs();
   const visible = sessions.filter((s) => !tab || s.repo === tab);
   const waiting = sessions.filter((s) => s.status === 'waiting').length;
-  const count = (...states) => visible.filter((s) => states.includes(s.status)).length;
-  $('counts').textContent = visible.length
-    ? `${visible.length} ${visible.length === 1 ? 'sesión' : 'sesiones'}: ${count('waiting')} te necesitan, ${count('busy')} pensando, ${count('idle', 'shell')} terminaron`
-    : 'No hay sesiones de Claude Code abiertas';
+  $('waitingCount').textContent = waiting || '';
   document.title = waiting ? `(${waiting}) ClaudeStation` : 'ClaudeStation';
   const pending = opening.filter((o) => !sessions.some((s) => o.job && s.job === o.job));
-  const ordered = [...order.map((key) => visible.find((s) => s.key === key)).filter(Boolean), ...pending];
-  const cards = ordered.slice(0, MAX_CARDS);
-  $('cards').style.setProperty('--columns', cards.length > 6 ? 4 : cards.length === 4 ? 2 : Math.min(3, cards.length || 1));
-  sync($('cards'), cards, 'key', (s) => s.opening ? skeleton('card') : draggable('card', s.key), (s, node) => {
+  const cards = [...order.map((key) => visible.find((s) => s.key === key)).filter(Boolean), ...pending];
+  const draw = (container, list) => sync(container, list, 'key', (s) => s.opening ? skeleton() : draggable(s.key), (s, node) => {
     if (s.opening) return `<span class="top"><strong>${esc(s.topic)}</strong><span class="soft">abriendo…</span></span><span class="body"><i></i><i></i><i></i></span><span class="foot"><i></i></span>`;
     node.dataset.status = s.status;
     const tool = s.tool && [toolName(s.tool.name), s.tool.summary].filter(Boolean).join(': ');
     const now = s.status === 'waiting' ? `Espera ${waitingFor(s)}${tool ? `\n${tool}` : ''}` : s.status === 'busy' && tool ? tool : plain(s.reply);
-    return `<span class="top">${s.issue ? `<span class="issue">${esc(s.issue)}</span>` : ''}<strong title="${esc(s.topic)}">${esc(s.topic)}</strong>${closeButton(s)}</span>
+    return `<span class="top" data-initial="${esc([...(s.repo || s.topic)][0].toUpperCase())}" style="--hue:${hue(s.repo)}">${s.issue ? `<span class="issue">${esc(s.issue)}</span>` : ''}<strong title="${esc(s.topic)}">${esc(s.topic)}</strong>${closeButton(s)}</span>
 <span class="body">${s.prompt ? `<span class="you"><span class="soft">Vos:</span> ${esc(s.prompt)}</span>` : ''}<span class="soft">${esc(now)}</span></span>
-<span class="foot">${footer(s)}${s.subagents.length ? `<span>${subagentCount(s)}</span>` : ''}</span>`;
+<span class="foot">${footer(s)}${s.subagents.length ? `<span>${subagentCount(s)}</span>` : ''}</span>${gauge(s.context)}`;
   });
-  sync($('tray'), ordered.slice(MAX_CARDS), 'key', (s) => s.opening ? skeleton('chip') : draggable('chip', s.key), (s) => s.opening ? `<span>${esc(s.topic)} abriendo…</span>` : `${status(s.status)}<span>${esc([s.issue, s.topic].filter(Boolean).join(' '))}</span>`);
+  const laneOf = (s) => s.status === 'waiting' ? 'waiting' : s.status === 'busy' || s.opening ? 'busy' : 'free';
+  for (const lane of $('cards').children) {
+    const list = cards.filter((s) => laneOf(s) === lane.dataset.lane);
+    lane.querySelector('b').textContent = list.length;
+    draw(lane.lastChild, list);
+  }
   renderBranches();
 }
 
@@ -487,7 +579,7 @@ const fetching = new Set();
 
 // 'branches', 'mcps', or nothing for the cards.
 function showView(view) {
-  $('cards').hidden = $('tray').hidden = Boolean(view);
+  $('cards').hidden = Boolean(view);
   $('cardsButton').setAttribute('aria-pressed', !view);
   for (const id of ['branches', 'mcps']) {
     $(id).hidden = id !== view;
@@ -1329,7 +1421,7 @@ addEventListener('drop', (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   $('dialog').classList.remove('dropping');
-  const card = e.target.closest?.('.card, .chip');
+  const card = e.target.closest?.('.card');
   if (card) go(card.dataset.id); // Dropping on a card opens it with the file attached.
   if (route().key) attach([...e.dataTransfer.files]);
 });
@@ -1414,13 +1506,17 @@ async function renderUsage() {
   try {
     const { setup = '', limits, user, organization } = await request('/api/usage');
     if ($('setup').dataset.setup !== setup) { $('setup').dataset.setup = setup; $('setup').innerHTML = SETUP[setup] ?? ''; }
-    if (setup) { $('usage').textContent = ''; return; }
-    $('usage').innerHTML = limits.map(({ name, used, elapsed, resetsAt }) => `<span class="limit ${used >= 80 ? 'high' : ''}" title="${resetsAt ? 'La línea blanca marca cuánto pasó del período' : ''}">
-      <span>${esc(name)}</span><span class="meter"><i style="width:${Math.min(used, 100)}%"></i>${resetsAt ? `<u style="left:${elapsed}%"></u>` : ''}</span><b>${used}%</b>${resetsAt ? `<span class="reset">${resetIn(resetsAt)}</span>` : ''}</span>`).join('')
-      + `<span id="user" title="${esc(organization)}">${esc(user)}</span>`;
-    if (!limits.length) $('usage').insertAdjacentHTML('afterbegin', '<span>Claude no informó el uso</span>');
-  } catch { $('usage').textContent = 'No pude leer el uso de Claude'; }
+    $('user').textContent = user ?? '';
+    $('user').title = organization ?? '';
+    if (setup) { $('limits').textContent = ''; return; }
+    $('limits').innerHTML = limits.map(({ name, used, elapsed, resetsAt }) => `<span class="limit ${used >= 80 ? 'high' : ''}" title="${resetsAt ? 'La línea blanca marca cuánto pasó del período' : ''}">
+      <span>${esc(name)}</span><span class="meter"><i style="width:${Math.min(used, 100)}%"></i>${resetsAt ? `<u style="left:${elapsed}%"></u>` : ''}</span><b>${used}%</b>${resetsAt ? `<span class="reset">${resetIn(resetsAt)}</span>` : ''}</span>`).join('');
+    if (!limits.length) $('limits').insertAdjacentHTML('afterbegin', '<span>Claude no informó el uso</span>');
+  } catch { $('limits').textContent = 'No pude leer el uso de Claude'; }
 }
+const tick = () => { $('clock').textContent = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); };
+tick();
+setInterval(tick, 1000);
 (function loopUsage() { renderUsage().then(() => setTimeout(loopUsage, $('setup').dataset.setup ? 5_000 : 60_000)); })();
 
 renderVoice();

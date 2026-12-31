@@ -19,6 +19,7 @@ const UPLOADS = path.join(os.tmpdir(), 'agent-dashboard');
 // New sessions start in the folder that holds this one, next to the repos.
 const START_DIR = process.env.START_DIR ?? path.dirname(import.meta.dirname);
 const PAGE = new URL('./index.html', import.meta.url);
+const FONTS = new URL('./fonts/', import.meta.url);
 const run = promisify(execFile);
 
 const openSessions = async () => JSON.parse((await run('claude', ['agents', '--json'], { timeout: 10_000 })).stdout);
@@ -183,11 +184,16 @@ const server = http.createServer(async (req, res) => {
       const body = thread(url.searchParams);
       return body ? json(200, body) : json(404, { error: 'No encontré esa conversación' });
     }
+    const font = url.pathname.match(/^\/fonts\/([a-z]+\.woff2)$/)?.[1];
+    if (font && fs.existsSync(new URL(font, FONTS))) {
+      res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'max-age=604800' });
+      return res.end(fs.readFileSync(new URL(font, FONTS)));
+    }
     if (url.pathname !== '/') return json(404, { error: 'No existe' });
     res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; font-src 'self'; frame-ancestors 'none'",
     });
     res.end(fs.readFileSync(PAGE));
   } catch (error) {

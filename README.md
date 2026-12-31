@@ -39,4 +39,6 @@ Los tests se corren con `npm test`.
 - El tachito de una card cierra la sesión (pide un segundo click). La conversación queda en "Últimas sesiones".
 - El micrófono del input usa el reconocimiento de voz de Chrome, siempre en la Mac (`processLocally`): el audio no sale de la máquina. La primera vez Chrome descarga el idioma.
 - El botón ◐ de la barra lateral cambia el tema de todo el panel. Para sumar uno: un bloque `[data-theme=…]` con sus colores y su nombre en `THEMES`, en `index.html`.
+- Las sesiones se ven en un tablero con una columna por estado: te necesitan, pensando y terminaron.
+- `fonts/`: la tipografía del panel (Geist), con su licencia OFL. La sirve `server.js`: el panel no pide nada a internet.
 - `index.html`: toda la interfaz.
