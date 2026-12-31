@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { asTyped, attachedImages, canReceivePrompt, cleanInput, hiddenCommand, parseMenu, parseTabs, splitFiles } from './terminal.js';
+import { renderScreen } from './screen.js';
 
 // Captured from Claude Code 2.1.358.
 const PERMISSION = String.raw`⏺ Bash(touch /tmp/x/b.txt)
@@ -93,6 +94,10 @@ test('without a menu there is nothing to answer', () => {
 
 test('only images in the input box count, not those from earlier messages', () => {
   assert.equal(attachedImages('❯ [Image #1] hola\n⏺ Rojo\n────\n❯ [Image #2]\n  [Image #3]\n'), 2);
+});
+
+test('an image counts even when Claude moves the cursor while writing its mark', () => {
+  assert.equal(attachedImages(renderScreen('hola\r\n❯ \x1b[K\r\x1b[2C[Image\x1b[10G#1]\r\n  \x1b[2;13H', 5, 40)), 1);
 });
 
 test('files Claude cannot attach still reach it, as paths in the prompt', () => {

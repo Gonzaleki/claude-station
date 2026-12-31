@@ -120,8 +120,6 @@ function attach(job, onExit) {
   child.stdin.on('error', () => {}); // It ended early: the waits below report it.
   child.on('exit', () => { ended = true; clearTimeout(timer); onExit(); });
   const terminal = {
-    size: () => output.length,
-    since: (size) => output.slice(size),
     screen: () => renderScreen(output, ROWS, COLUMNS),
     styled: () => styledLines(output, ROWS, COLUMNS),
     write: (text) => child.stdin.write(text),
@@ -146,9 +144,10 @@ async function sendHidden(pid, text, images) {
   const terminal = await attached(pid);
   for (const image of images) {
     assertReady(pid);
-    const before = terminal.size();
+    // Read from the drawn screen: Claude can move the cursor in the middle of "[Image #1]".
+    const before = attachedImages(terminal.screen());
     terminal.write(`${paste(image)}${ESC}\r`);
-    await terminal.until(() => /Image\P{L}{0,12}#/u.test(terminal.since(before)), 'Claude no tomó la imagen. Abrí la pestaña: puede haber quedado texto sin enviar');
+    await terminal.until(() => attachedImages(terminal.screen()) > before, 'Claude no tomó la imagen. Abrí la pestaña: puede haber quedado texto sin enviar');
   }
   assertReady(pid);
   terminal.write(`${asTyped(text)}\r`);
