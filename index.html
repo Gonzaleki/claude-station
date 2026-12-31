@@ -132,7 +132,18 @@
   .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { padding: 10px 14px; border: 1px solid var(--accent); }
   .msg .who { display: block; color: var(--accent); }
-  .msg b { color: light-dark(#000, #fff); }
+  .msg b, .msg h4, .msg th { color: light-dark(#000, #fff); }
+  .msg :is(p, ul, ol, h4, blockquote, hr, .table, .code) { margin: 0; }
+  .msg :is(p, ul, ol, h4, blockquote, hr, .table, .code) + * { margin-top: 10px; }
+  .msg * + h4 { margin-top: 18px; } .msg h4 { font-size: 1.1em; line-height: 1.35; } .msg h4 + * { margin-top: 6px; }
+  .msg :is(ul, ol) { padding-left: 1.6em; } .msg li + li, .msg li > :is(ul, ol) { margin-top: 4px; } .msg li::marker { color: var(--accent); }
+  .msg blockquote { padding-left: 12px; border-left: 3px solid var(--line); color: var(--soft); }
+  .msg hr { border: 0; border-top: 1px solid var(--line); }
+  .msg a { color: var(--accent); }
+  .msg .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .msg table { width: 100%; border-collapse: collapse; font-size: .94em; line-height: 1.45; }
+  .msg :is(th, td) { min-width: 9ch; padding: 8px 12px; text-align: left; vertical-align: top; }
+  .msg th { background: var(--sunk); font-weight: 600; } .msg td { border-top: 1px solid var(--line); } .msg :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
   pre { margin: 6px 0 0; padding: 10px; max-height: 240px; overflow: auto; font-size: 12px; background: var(--sunk); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
   .code { position: relative; } .code pre { padding-right: 84px; }
   .copy { position: absolute; top: 5px; right: 5px; padding: 3px 8px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; color: var(--soft); }
@@ -387,6 +398,8 @@
 </dialog>
 
 <script type="module">
+import { esc, markdown, plain } from '/markdown.js';
+
 const $ = (id) => document.getElementById(id);
 const LABELS = { waiting: 'Te necesita', busy: 'Pensando', idle: 'Terminó', shell: 'Terminó, con un proceso de fondo', working: 'Trabajando', finished: 'Terminó', quiet: 'Sin actividad' };
 const WAITING = { 'permission prompt': 'un permiso', 'input needed': 'que le respondas', 'dialog open': 'que uses o cierres un menú' };
@@ -400,7 +413,6 @@ const drafts = new Map();
 const images = new Map(); // Attached to the next prompt of each session.
 const sent = new Map(); // Prompts not yet seen in their conversation.
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ago = (ms) => {
   const min = Math.floor((Date.now() - ms) / 60000);
   if (min < 1) return 'recién';
@@ -408,21 +420,9 @@ const ago = (ms) => {
   return min < 1440 ? `hace ${Math.floor(min / 60)} h` : `hace ${Math.floor(min / 1440)} d`;
 };
 const status = (s) => `<span class="status" data-status="${esc(s)}">${esc(LABELS[s] ?? s)}</span>`;
-const plain = (text) => text.replace(/\*\*|`|^#{1,6} /gm, '');
 const toolName = (name) => name.replace(/^mcp__(.+?)__/, '$1: ');
 const tabLabel = (s) => s.hasTab ? 'Ir a la pestaña' : 'Abrir pestaña';
 const waitingFor = (s) => WAITING[s.waitingFor] ?? (s.waitingFor || 'tu respuesta');
-
-// Code inside a list comes indented, and would be copied that way.
-const dedent = (code) => {
-  const indent = Math.min(...code.split('\n').filter((line) => line.trim()).map((line) => line.search(/\S/)));
-  return code.split('\n').map((line) => line.slice(indent)).join('\n');
-};
-
-// Small markdown subset. Everything is escaped before any tag is added.
-const markdown = (text) => text.split(/^[ \t]*```.*$/m).map((part, i) => i % 2
-  ? `<div class="code"><pre>${esc(dedent(part.replace(/^\n|\s+$/g, '')))}</pre><button class="copy">Copiar</button></div>`
-  : esc(part.trim()).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/^#{1,6} (.+)$/gm, '<b>$1</b>')).join('');
 
 // Reuses each item's node, so refreshing keeps focus, scroll and open details.
 function sync(container, items, id, create, render) {

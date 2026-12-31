@@ -19,6 +19,7 @@ const UPLOADS = path.join(os.tmpdir(), 'agent-dashboard');
 // New sessions start in the folder that holds this one, next to the repos.
 const START_DIR = process.env.START_DIR ?? path.dirname(import.meta.dirname);
 const PAGE = new URL('./index.html', import.meta.url);
+const MARKDOWN = new URL('./markdown.js', import.meta.url);
 const FONTS = new URL('./fonts/', import.meta.url);
 const run = promisify(execFile);
 
@@ -189,11 +190,15 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'max-age=604800' });
       return res.end(fs.readFileSync(new URL(font, FONTS)));
     }
+    if (url.pathname === '/markdown.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(fs.readFileSync(MARKDOWN));
+    }
     if (url.pathname !== '/') return json(404, { error: 'No existe' });
     res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; font-src 'self'; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src blob: data:; font-src 'self'; frame-ancestors 'none'",
     });
     res.end(fs.readFileSync(PAGE));
   } catch (error) {
